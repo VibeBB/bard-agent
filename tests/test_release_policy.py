@@ -122,7 +122,8 @@ def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
     publish = release[release.index("\n  publish:") :]
     assert "environment: production" in publish
     assert "gh release create" in publish and "--verify-tag" in publish
-    assert publish.index("--publish-check") < publish.index("Attest versioned image")
+    assert publish.index("Attest versioned image") < publish.index("--publish-check")
+    assert publish.index("--publish-check") < publish.index("imagetools create")
 
 
 def test_production_policy_refuses_draft_on_later_api_page(tmp_path: Path) -> None:
