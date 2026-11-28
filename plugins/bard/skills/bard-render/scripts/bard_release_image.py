@@ -62,53 +62,69 @@ def _manifest(data: bytes, tag: str) -> ReleaseImage:
     return ReleaseImage(digest, commit)
 
 
-def resolve(plugin_json: Path) -> ReleaseImage:
+def _release_tag(plugin_json: Path) -> str:
     plugin: object = json.loads(plugin_json.read_text(encoding="utf-8"))
     version: object = (
         plugin.get("version") if isinstance(plugin, dict) else None  # pyright: ignore[reportUnknownMemberType]
     )
     if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
         raise ValueError("invalid Bard plugin version")
-    tag = f"v{version}"
+    return f"v{version}"
+
+
+def resolve(plugin_json: Path) -> ReleaseImage:
+    tag = _release_tag(plugin_json)
     try:
         data = _download(tag, MANIFEST)
     except HTTPError as exc:
         if exc.code != 404:
             raise
         raise MissingManifest(tag) from exc
-    gh = shutil.which("gh")
-    if gh is None:
-        raise ValueError("GitHub CLI (gh) is required to verify Bard release metadata")
-    image = _manifest(data, tag)
     with tempfile.TemporaryDirectory(prefix="bard-image-") as tmp:
         manifest = Path(tmp) / MANIFEST
         manifest.write_bytes(data)
         bundle = Path(tmp) / BUNDLE
         bundle.write_bytes(_download(tag, BUNDLE))
-        subprocess.run(
-            [
-                gh,
-                "attestation",
-                "verify",
-                str(manifest),
-                "--bundle",
-                str(bundle),
-                "--repo",
-                REPOSITORY,
-                "--signer-workflow",
-                RELEASE_WORKFLOW,
-                "--source-ref",
-                f"refs/tags/{tag}",
-                "--source-digest",
-                image.commit,
-                "--signer-digest",
-                image.commit,
-                "--deny-self-hosted-runners",
-            ],
-            check=True,
-            capture_output=True,
-            timeout=120,
-        )
+        return verify_local(plugin_json, manifest, bundle)
+
+
+def verify_local(plugin_json: Path, manifest: Path, bundle: Path) -> ReleaseImage:
+    tag = _release_tag(plugin_json)
+    with manifest.open("rb") as stream:
+        data = stream.read(MAX_ASSET_BYTES + 1)
+    if not data or len(data) > MAX_ASSET_BYTES:
+        raise ValueError(f"invalid release asset size: {manifest.name}")
+    if not 0 < bundle.stat().st_size <= MAX_ASSET_BYTES:
+        raise ValueError(f"invalid release asset size: {bundle.name}")
+    image = _manifest(data, tag)
+    gh = shutil.which("gh")
+    if gh is None:
+        raise ValueError("GitHub CLI (gh) is required to verify Bard release metadata")
+    subprocess.run(
+        [
+            gh,
+            "attestation",
+            "verify",
+            str(manifest),
+            "--bundle",
+            str(bundle),
+            "--repo",
+            REPOSITORY,
+            "--signer-workflow",
+            RELEASE_WORKFLOW,
+            "--source-ref",
+            f"refs/tags/{tag}",
+            "--source-digest",
+            image.commit,
+            "--signer-digest",
+            image.commit,
+            "--deny-self-hosted-runners",
+        ],
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=120,
+    )
     return image
 
 

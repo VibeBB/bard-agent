@@ -56,6 +56,7 @@ without clearly documenting the decision and its compatibility impact.
 
 ## Releases
 
-Maintainers run the `release` workflow manually with `workflow_dispatch`.
-Contributors should not bump versions; maintainers perform version bumps as
-part of the release process.
+Maintainers update the version files through a pull request, then push a
+new stable `vX.Y.Z` tag pointing to the merged commit. The tag starts the
+Release workflow; publication requires approval in `production`. See
+[operations](docs/operations.md) for candidate checks and recovery.

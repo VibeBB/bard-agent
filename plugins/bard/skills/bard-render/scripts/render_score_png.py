@@ -161,6 +161,13 @@ def _docker_pin() -> ImagePin | None:
             "attestation": None,
         }
     if not _development_checkout():
+        if shutil.which("docker") is None:
+            raise _docker_missing()
+        if shutil.which("gh") is None:
+            raise RenderError(
+                "gh is not on PATH — required to verify Bard release image metadata",
+                EXIT_NO_TOOLS,
+            )
         try:
             image = bard_release_image.resolve_if_released(
                 PLUGIN_ROOT / ".plugin/plugin.json"

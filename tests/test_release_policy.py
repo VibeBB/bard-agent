@@ -47,9 +47,14 @@ def test_metadata_verification_binds_workflow_tag_and_commit(
         return manifest.read_bytes() if asset == installed.MANIFEST else b"bundle"
 
     def verify(
-        args: list[str], *, check: bool, capture_output: bool, timeout: int
+        args: list[str],
+        *,
+        check: bool,
+        capture_output: bool,
+        encoding: str,
+        timeout: int,
     ) -> None:
-        assert check and capture_output and timeout > 0
+        assert check and capture_output and encoding == "utf-8" and timeout > 0
         assert Path(args[3]).read_bytes() == manifest.read_bytes()
         assert Path(args[5]).read_bytes() == b"bundle"
         assert args[args.index("--source-ref") + 1] == f"refs/tags/{TAG}"
@@ -60,6 +65,11 @@ def test_metadata_verification_binds_workflow_tag_and_commit(
     monkeypatch.setattr(installed.shutil, "which", lambda _: "/usr/bin/gh")
     monkeypatch.setattr(installed.subprocess, "run", verify)
     assert installed.resolve(plugin) == installed.ReleaseImage(DIGEST, SHA)
+    bundle = tmp_path / "bundle.jsonl"
+    bundle.write_bytes(b"bundle")
+    assert installed.verify_local(plugin, manifest, bundle) == installed.ReleaseImage(
+        DIGEST, SHA
+    )
 
 
 def test_rejects_invalid_release_asset_and_bad_signature(
@@ -71,7 +81,12 @@ def test_rejects_invalid_release_asset_and_bad_signature(
         return json.dumps(entry).encode()
 
     def reject(
-        args: list[str], *, check: bool, capture_output: bool, timeout: int
+        args: list[str],
+        *,
+        check: bool,
+        capture_output: bool,
+        encoding: str,
+        timeout: int,
     ) -> None:
         raise subprocess.CalledProcessError(1, args)
 
@@ -166,7 +181,10 @@ def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
     publish = release[release.index("\n  publish:") :]
     assert "environment: production" in publish
     assert "gh release create" in publish and "--verify-tag" in publish
-    assert publish.index("Attest versioned image") < publish.index("--publish-check")
+    assert publish.index("Attest versioned image") < publish.index(
+        "metadata = verify_local("
+    )
+    assert publish.index("metadata = verify_local(") < publish.index("--publish-check")
     assert publish.index("--publish-check") < publish.index("imagetools create")
     assert publish.index("gh release create") < publish.index("metadata = resolve(")
 

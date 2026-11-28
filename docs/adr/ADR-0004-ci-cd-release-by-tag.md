@@ -3,6 +3,16 @@
 > ステータス: Accepted
 > 日付: 2026-09-20
 
+## Current release procedure
+
+The original workflow-dispatch decision below is historical. Maintainers
+now update the version files in a PR and push a new stable `vX.Y.Z` tag
+from `main` history. The workflow validates the tag and the gated tools
+image candidate. After `production` approval, it verifies the signed
+image metadata and publishes the ZIPs and metadata to a new Release.
+The workflow never creates tags or edits existing Releases. See
+[operations](../operations.md) for the current procedure.
+
 ## コンテキスト
 
 bard pluginの配布経路とリリース手順を決める必要がある。PyPI公開やDockerイメージは

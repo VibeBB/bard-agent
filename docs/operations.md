@@ -269,7 +269,7 @@ from bard_release_image import IMAGE, resolve
 
 metadata = resolve(Path("plugins/bard/.plugin/plugin.json"))
 commit = subprocess.check_output(
-    ["git", "rev-parse", "HEAD"], text=True
+    ["git", "rev-parse", "HEAD"], encoding="utf-8"
 ).strip()
 if metadata.commit != commit:
     raise SystemExit("published metadata does not match the checked-out tag")

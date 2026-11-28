@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,7 @@ def test_installed_render_does_not_fall_back_to_development_lock(
         raise ValueError("invalid metadata")
 
     monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module.shutil, "which", _which_gh_and_docker)
     monkeypatch.setattr(score_module, "PIN_PATH", _pin_file(tmp_path))
     monkeypatch.setattr(score_module.bard_release_image, "resolve", unavailable)
     monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
@@ -72,6 +74,32 @@ def _no_tools(_name: str) -> str | None:
 
 def _unexpected_which(_name: str) -> str | None:
     pytest.fail("unexpected tool lookup")
+
+
+@pytest.mark.parametrize(
+    ("which", "missing"), [(_no_tools, "docker"), (_which_docker_only, "gh")]
+)
+def test_installed_render_skips_before_fetching_metadata(
+    score_module: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    which: Callable[[str], str | None],
+    missing: str,
+) -> None:
+    def unexpected_lookup(_path: Path) -> None:
+        pytest.fail("resolved release metadata before checking local tools")
+
+    monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module.shutil, "which", which)
+    monkeypatch.setattr(
+        score_module.bard_release_image, "resolve_if_released", unexpected_lookup
+    )
+    monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
+    with pytest.raises(
+        score_module.RenderError, match=rf"{missing} .*not on PATH"
+    ) as error:
+        score_module.prewarm_tools_image()
+    assert error.value.exit_code == score_module.EXIT_NO_TOOLS
 
 
 def _pin_file(tmp_path: Path, digest: object = "sha256:" + "ab" * 32) -> Path:
