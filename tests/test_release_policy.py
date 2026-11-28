@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -102,6 +103,19 @@ def test_candidate_falls_back_only_to_unchanged_attested_inputs(
     monkeypatch.setattr(candidate, "_inputs_changed", changed)
     with pytest.raises(ValueError, match="no provenance-verified candidate"):
         candidate.resolve_candidate(SHA)
+
+
+def test_candidate_inputs_match_both_publisher_filters() -> None:
+    publisher = (ROOT / candidate.PUBLISHER).read_text(encoding="utf-8")
+    filters = re.findall(r'    paths:\n((?:      - "[^"]+"\n)+)', publisher)
+    assert len(filters) == 2
+    inputs = {
+        "!" + path.removeprefix(":(exclude)") if path.startswith(":(exclude)") else path
+        for path in candidate.INPUTS
+    }
+    for paths in filters:
+        assert set(re.findall(r'- "([^"]+)"', paths)) == inputs
+    assert ".trivyignore" in inputs
 
 
 def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:

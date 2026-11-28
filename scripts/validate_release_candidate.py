@@ -17,10 +17,11 @@ PUBLISHER = ".github/workflows/publish-bard-images.yml"
 INPUTS = (
     ".dockerignore",
     ".trivyignore",
-    "docker/bard-tools.Dockerfile",
+    "docker/**",
     PUBLISHER,
     "scripts/measure_image_tools.py",
     "scripts/package_level_sbom.py",
+    ":(exclude)docker/README.md",
 )
 VERSION_RE = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 SHA_RE = re.compile(r"[0-9a-f]{40}")
