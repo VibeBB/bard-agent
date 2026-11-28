@@ -168,6 +168,7 @@ jobs:
           subject-path: dist/*.zip
       - name: Verify the exact metadata and bundle before publication
         env:
+          GH_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.validate.outputs.image }}
           RELEASE_SHA: ${{ needs.validate.outputs.sha }}
           IMAGE_BUNDLE: ${{ steps.image_provenance.outputs.bundle-path }}
@@ -214,6 +215,7 @@ jobs:
             dist/bard-tools-image.bundle.jsonl dist/bard-zips.bundle.jsonl
       - name: Verify the published image metadata as an installed plugin
         env:
+          GH_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.validate.outputs.image }}
           RELEASE_SHA: ${{ needs.validate.outputs.sha }}
         run: |
