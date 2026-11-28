@@ -39,6 +39,21 @@ def score_module() -> Any:
     return module
 
 
+def test_installed_render_does_not_fall_back_to_development_lock(
+    score_module: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def unavailable(_path: Path) -> None:
+        raise ValueError("invalid metadata")
+
+    monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module, "PIN_PATH", _pin_file(tmp_path))
+    monkeypatch.setattr(score_module.bard_release_image, "resolve", unavailable)
+    monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
+    monkeypatch.setenv("BARD_VERIFY_ATTESTATION", "off")
+    with pytest.raises(score_module.RenderError, match="invalid metadata"):
+        score_module.prewarm_tools_image()
+
+
 # ---------------------------------------------------------------------------
 # container render (the only render path)
 

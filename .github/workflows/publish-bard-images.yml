@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Rehearse the publish: build and scan the image locally, but skip the registry push, :latest promotion, attestations, the digest-lock PR, and post-merge dispatches"
+        description: "Rehearse the publish: build and scan the image locally, but skip the registry push and attestations"
         required: false
         default: false
         type: boolean
@@ -12,52 +12,41 @@ on:
     branches: [main]
     paths:
       - "docker/**"
+      - ".dockerignore"
       - ".github/workflows/publish-bard-images.yml"
-      - "scripts/publish_image_pin_pr.sh"
       - "scripts/package_level_sbom.py"
       - "scripts/measure_image_tools.py"
-      - "scripts/update_tools_image_lock.py"
       - "!docker/README.md"
-      # The lock file is written by this workflow itself; exclude it so a
-      # merged lock PR does not trigger another publish.
-      - "!plugins/bard/skills/bard-render/tools-image.json"
   pull_request:
     # Dry-run rehearsal: build --load + Trivy gates only; every irreversible
     # step below is normalized to skip on pull_request events.
     paths:
       - "docker/**"
+      - ".dockerignore"
       - ".github/workflows/publish-bard-images.yml"
-      - "scripts/publish_image_pin_pr.sh"
       - "scripts/package_level_sbom.py"
       - "scripts/measure_image_tools.py"
-      - "scripts/update_tools_image_lock.py"
       - "!docker/README.md"
-      # The lock file is written by this workflow itself; exclude it so a
-      # merged lock PR does not trigger another publish.
-      - "!plugins/bard/skills/bard-render/tools-image.json"
 
 # Elevated scopes live on the job; the workflow default stays empty.
 permissions: {}
 
-# Publishes are serialized: concurrent runs race on the `latest` alias and on
-# the lock update branch, so a queued run must wait for the previous one.
 concurrency:
   group: publish-bard-images
   cancel-in-progress: false
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     permissions:
-      actions: write # dispatches ci/workflow-lint and approves action_required runs on the pin branch
-      contents: write # pushes the bot lock branch
+      contents: read
       id-token: write # OIDC for build-provenance attestation
       attestations: write # stores the attestation
       artifact-metadata: write # creates the attestation storage record
       security-events: write # uploads the Trivy SARIF scan to code scanning
       packages: write # pushes the ghcr.io bard-tools image
-      pull-requests: write # opens, auto-merges, and cleans up the lock PR
     steps:
       - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
@@ -65,7 +54,7 @@ jobs:
           disable-telemetry: true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -78,8 +67,6 @@ jobs:
           printf 'SOURCE_SHA=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           # GHCR namespaces must be lowercase; repository_owner may contain capitals.
           printf 'OWNER_LC=%s\n' "${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
-      # The immutable `<sha>-tools` tag is what the lock records; `latest` is
-      # only a convenience alias and is never a lock verification target.
       - name: Build and publish tools image
         id: tools_publish
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -90,8 +77,7 @@ jobs:
           # below; nothing reaches the registry.
           push: ${{ (inputs.dry_run != true && github.event_name != 'pull_request') }}
           load: ${{ (inputs.dry_run == true || github.event_name == 'pull_request') }}
-          # Immutable tag only: a failing image must never serve :latest;
-          # the tag is promoted after every gate passes.
+          # A SHA candidate is not eligible until it has post-gate provenance.
           tags: |
             ghcr.io/${{ env.OWNER_LC }}/bard-tools:${{ env.SOURCE_SHA }}-tools
           cache-from: type=gha
@@ -122,18 +108,6 @@ jobs:
             printf 'TOOLS_DIGEST=%s\n' "$BUILT_DIGEST"
             printf 'TOOLS_TAG=%s-tools\n' "$SOURCE_SHA"
           } >> "$GITHUB_ENV"
-      # Attestation only needs the pushed digest: run it as a background
-      # step overlapping every post-build leg and join it before the
-      # :latest promotion that must not outrun a failed attest.
-      - name: Attest tools image provenance
-        if: (inputs.dry_run != true && github.event_name != 'pull_request')
-        id: attest
-        background: true
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/vibebb/bard-tools
-          subject-digest: ${{ steps.tools_publish.outputs.digest }}
-          push-to-registry: true
       # Pre-pull the vulnerability and java DBs through a retry loop:
       # a transient stream error mid-scan is fatal inside trivy-action
       # and cannot be retried there, so warm each leg's private cache-dir
@@ -173,7 +147,7 @@ jobs:
               # Scan the immutable sha tag — the same manifest the pushed
               # digest addresses on a real run, and the local image under
               # dry_run.
-              scan-ref: ghcr.io/${{ env.OWNER_LC }}/bard-tools:${{ env.SOURCE_SHA }}-tools
+              scan-ref: ${{ env.TOOLS_REF }}
               # Private cache dir: this leg runs inside a parallel group,
               # and trivy-action's default cache-dir (.cache/trivy) would
               # share the DB with other legs and corrupt db/metadata.json
@@ -232,7 +206,7 @@ jobs:
           # Scan the immutable sha tag — the same manifest the pushed
           # digest addresses on a real run, and the local image under
           # dry_run.
-          scan-ref: ghcr.io/${{ env.OWNER_LC }}/bard-tools:${{ env.SOURCE_SHA }}-tools
+          scan-ref: ${{ env.TOOLS_REF }}
           # Shared warm DB dir; sequential legs may share it. Never place
           # trivy-action legs inside a `parallel:` group with a shared
           # cache-dir — concurrent writers corrupt the DB, and the action
@@ -333,104 +307,9 @@ jobs:
           path: ${{ runner.temp }}/bard-tools.full.spdx.json
           retention-days: 90
           if-no-files-found: error
-      # Surface a failed provenance attestation before promoting :latest —
-      # the digest-lock update below also reads its attestation-url output.
-      - name: Wait for provenance attestation
-        wait: attest
-      - name: Promote :latest
-        # Every gate above passed: copy the verified manifest to :latest
-        # server-side (attestations and the SBOM keep binding the digest).
-        # A gate failure leaves the previous good :latest untouched.
-        if: (inputs.dry_run != true && github.event_name != 'pull_request')
+      - name: Record candidate image summary
         run: |
-          docker buildx imagetools create \
-            --tag "ghcr.io/${OWNER_LC}/bard-tools:latest" \
-            "$TOOLS_REF"
-      - name: Record published image summary
-        run: |
-          {
-            echo "## bard-tools image"
-            echo
-            echo "- **image**: \`$TOOLS_REF\`"
-            echo "- **tag**: \`$TOOLS_TAG\`"
-            echo "- **workflow run**: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Update image pin and merge PR
-        # dry_run stops at the summary: no lock PR, no post-merge dispatches.
-        if: (inputs.dry_run != true && github.event_name != 'pull_request')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TOOLS_REF: ${{ env.TOOLS_REF }}
-          TOOLS_DIGEST: ${{ env.TOOLS_DIGEST }}
-          TOOLS_TAG: ${{ env.TOOLS_TAG }}
-          ATTESTATION_URL: ${{ steps.attest.outputs.attestation-url }}
-          SBOM_ATTESTATION_URL: ${{ steps.attest_sbom.outputs.attestation-url }}
-        run: |
-          set -euo pipefail
-          retry() {
-            # Transient GitHub API/server errors (HTTP 5xx, TLS resets,
-            # truncated responses) should not hard-fail a multi-minute
-            # publish: retry gh/git calls with backoff before giving up.
-            local attempt
-            for attempt in 1 2 3 4 5; do
-              "$@" && return 0
-              sleep $((attempt * 10))
-            done
-            return 1
-          }
-          published_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          workflow_run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          # The lock branch starts from the current main tip, not from the
-          # published source commit, so the PR stays mergeable when main moved
-          # during the build.
-          git fetch -q origin main
-          base_sha=$(git rev-parse origin/main)
-          branch="bot/update-image-digests-${TOOLS_DIGEST#sha256:}"
-          branch="${branch:0:70}"
-          git switch -q -c "$branch" "$base_sha"
-          python3 scripts/update_tools_image_lock.py \
-            --pin plugins/bard/skills/bard-render/tools-image.json \
-            --image "ghcr.io/${OWNER_LC}/bard-tools" \
-            --tag "$TOOLS_TAG" \
-            --digest "$TOOLS_DIGEST" \
-            --attestation "$ATTESTATION_URL" \
-            --sbom-attestation "$SBOM_ATTESTATION_URL" \
-            --published-at "$published_at" \
-            --workflow-run "$workflow_run" \
-            --tools-json "$RUNNER_TEMP/bard-tools-tools.json"
-          # status --porcelain (not diff --quiet) also catches an untracked
-          # pin file, matching the other agent publish workflows.
-          if [ -z "$(git status --porcelain -- plugins/bard/skills/bard-render/tools-image.json)" ]; then
-            echo "Tools image pin is unchanged; no pull request is needed."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add plugins/bard/skills/bard-render/tools-image.json
-          git commit -m "Update bard-tools image pin"
-          retry git push --set-upstream origin "$branch"
-          body=$(printf '%s\n' \
-            "The publish workflow updated the bard-tools image pin." \
-            "" \
-            "image: ${TOOLS_REF}" \
-            "workflow run: ${workflow_run}")
-          # A stale bot PR from an earlier publish is superseded by this
-          # run's digest: close it and delete its branch so it cannot
-          # linger for manual review (observed: #25 and #31 stayed open).
-          for old_pr in $(retry gh pr list --repo "$GITHUB_REPOSITORY" --state open \
-            --json number,headRefName --jq '.[] | select(.headRefName | startswith("bot/update")) | .number' || true); do
-            retry gh pr close "$old_pr" --repo "$GITHUB_REPOSITORY" \
-              --comment "Superseded by ${workflow_run}" \
-              --delete-branch || true
-          done
-          pr_url=$(retry gh pr create \
-            --repo "$GITHUB_REPOSITORY" \
-            --base main \
-            --head "$branch" \
-            --title "Update bard-tools image pin" \
-            --body "$body")
-          echo "pin PR: $pr_url" >> "$GITHUB_STEP_SUMMARY"
-          bash scripts/publish_image_pin_pr.sh "$pr_url" "$branch" "" "ci.yml locked-image-check.yml workflow-lint.yml"
+          printf 'Candidate image: %s\n' "$TOOLS_REF" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Trivy SARIF
         # A rehearsal must not file code-scanning alerts.
         if: always() && (inputs.dry_run != true && github.event_name != 'pull_request') && hashFiles('trivy-image.sarif') != ''
@@ -438,6 +317,13 @@ jobs:
         with:
           sarif_file: trivy-image.sarif
           category: trivy-bard-tools
+      - name: Attest gated tools image provenance
+        if: github.ref == 'refs/heads/main' && inputs.dry_run != true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/vibebb/bard-tools
+          subject-digest: ${{ steps.tools_publish.outputs.digest }}
+          push-to-registry: true
       - name: Note dry-run skips
         if: (inputs.dry_run == true || github.event_name == 'pull_request')
         run: |
@@ -448,6 +334,4 @@ jobs:
             echo "- registry push of the image tag"
             echo "- SARIF upload to code scanning"
             echo "- provenance and SBOM attestations"
-            echo "- :latest promotion"
-            echo "- digest-lock pull request and post-merge dispatches"
           } >> "$GITHUB_STEP_SUMMARY"

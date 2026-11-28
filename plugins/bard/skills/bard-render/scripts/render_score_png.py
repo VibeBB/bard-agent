@@ -5,7 +5,8 @@ Optional post-render step for the bard plugin. ``render_song.py`` stays the
 only deterministic writer of song artifacts; this script only translates its
 ``song.abc`` output into a score image through ``abcm2ps -g`` then
 ``rsvg-convert``, always executed inside the digest-pinned ``bard-tools``
-container image recorded in ``tools-image.json`` next to this directory
+container image authenticated by the installed version's Release metadata
+(or recorded in ``tools-image.json`` in a development checkout)
 (overridable via ``BARD_TOOLS_IMAGE``). The image bundles the exact tool
 versions and the IPA font covering Japanese lyrics, so the render never
 depends on host packages: the script pulls the image once and runs the
@@ -55,6 +56,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import bard_release_image  # noqa: E402
+
 EXIT_IO = 3
 EXIT_NO_TOOLS = 4
 EXIT_TOOL_FAILED = 5
@@ -63,9 +70,9 @@ EXIT_TOOL_FAILED = 5
 # used, keeping the score legible in ``file_editor view`` and CI artifacts.
 RSVG_DPI = "150"
 
-# Digest-pinned tools image; populated by the publish-bard-images workflow's
-# lock-update pull request.
 PIN_PATH = Path(__file__).resolve().parents[1] / "tools-image.json"
+PLUGIN_ROOT = PIN_PATH.parents[2]
+DEVELOPMENT_ROOT = PLUGIN_ROOT.parents[1]
 IMAGE_ENV = "BARD_TOOLS_IMAGE"
 
 PULL_TIMEOUT = 600
@@ -137,6 +144,12 @@ def _attestation_mode() -> str:
     return mode
 
 
+def _development_checkout() -> bool:
+    return (DEVELOPMENT_ROOT / ".git").exists() and (
+        DEVELOPMENT_ROOT / "docker/bard-tools.Dockerfile"
+    ).is_file()
+
+
 def _docker_pin() -> ImagePin | None:
     """Return the locked image metadata, or an override without lock context."""
     override = os.environ.get(IMAGE_ENV, "").strip()
@@ -145,6 +158,19 @@ def _docker_pin() -> ImagePin | None:
             "ref": override,
             "image": None,
             "digest": None,
+            "attestation": None,
+        }
+    if not _development_checkout():
+        try:
+            image = bard_release_image.resolve(PLUGIN_ROOT / ".plugin/plugin.json")
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise RenderError(
+                f"cannot verify Bard release image metadata: {exc}", EXIT_TOOL_FAILED
+            ) from exc
+        return {
+            "ref": f"{bard_release_image.IMAGE}@{image.digest}",
+            "image": bard_release_image.IMAGE,
+            "digest": image.digest,
             "attestation": None,
         }
     if not PIN_PATH.is_file():
@@ -178,6 +204,8 @@ def _docker_pin() -> ImagePin | None:
 
 
 def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
+    if not override and not _development_checkout():
+        return
     mode = _attestation_mode()
     if mode == "off":
         return

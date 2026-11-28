@@ -17,7 +17,6 @@ p=$(for c in "${BARD_PLUGIN_ROOT:-}" "${OPENHANDS_PROJECT_DIR:-.}/plugins/bard" 
 ```
 
 Report the `additionalContext` findings verbatim — plugin root resolution,
-plugin layout, `docker` on `PATH`, and the `bard-tools` pin in
-`skills/bard-render/tools-image.json`. A `missing` docker probe or an
-unpinned `bard-tools` digest means `score.png` cannot render; name the
-failing capability before proceeding to song work.
+plugin layout, and render prerequisites. Installed releases need Docker
+and GitHub CLI on `PATH`; a development checkout needs Docker and a local
+image pin. Name any missing capability before proceeding to song work.

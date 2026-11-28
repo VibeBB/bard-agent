@@ -110,13 +110,14 @@ Its `script_sha256` is the SHA-256 of the raw bytes of `render_song.py`, `song_m
 deterministic render output: it is post-render advisory material for human and
 vision review, and is never part of the provenance output set.
 
-The pipeline always runs inside the digest-pinned `bard-tools` image recorded
-in `tools-image.json` (overridable via `BARD_TOOLS_IMAGE`), which bundles the
+The pipeline always runs inside a digest-pinned `bard-tools` image. Installed
+plugins verify image metadata for their exact Release using GitHub CLI;
+development checkouts use `tools-image.json` or `BARD_TOOLS_IMAGE`. The image bundles the
 exact tool versions and the IPA font. The script pulls the image and runs
 `docker run` with `--network none`, `--cap-drop ALL`,
 `--security-opt no-new-privileges`, a read-only root filesystem, and the ABC
-directory mounted read-only; the result JSON reports the `image` ref. An empty
-`digest` in the pin file or a missing docker disables the render.
+directory mounted read-only; the result JSON reports the `image` ref. Missing
+tools or missing or invalid Release metadata prevent rendering.
 
 ```bash
 python3 "<bard plugin root>/skills/bard-render/scripts/render_score_png.py" \

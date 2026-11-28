@@ -244,8 +244,8 @@ not deliver the song.
 ## Stage 8 — Score visual check (writes `score.png`, `score-review.json`; advisory, required)
 
 The critic reads text only; it never sees the engraved score. When the
-pinned `bard-tools` docker image is usable (docker on `PATH` and
-`tools-image.json` carrying a digest — the image bundles `abcm2ps`,
+pinned `bard-tools` docker image is usable (Docker on `PATH` and a verified
+Release image or development pin — the image bundles `abcm2ps`,
 `rsvg-convert`, and the IPA font), render the score image and inspect it.
 The inspection and its `score-review.json` record are **required whenever
 `score.png` renders on a vision-capable model** — they are never optional

@@ -98,8 +98,7 @@ tests/                        # Plugin-asset consistency checks
   `observations/bard/`; the `post_tool_use` hooks record
   vision calls and image observations to `observations/bard/*.jsonl`.
   The `session_start` `bard-doctor` hook is advisory too: it resolves the
-  plugin root, probes for `docker` on `PATH` and the `tools-image.json` pin
-  (docker runs the pinned render image), checks the plugin layout, and reports findings
+  plugin root, checks the render prerequisites and plugin layout, and reports findings
   as context — it never blocks the session. Sub-agents do not inherit
   plugin hooks, so `agents/bard.md` and
   `agents/bard-critic.md` declare the guard (and bard the vision record) in
@@ -119,10 +118,9 @@ tests/                        # Plugin-asset consistency checks
   skill a path-triggered rule instead (deterministic injection when a matching
   file is touched); the two mechanisms are exclusive — keyword skills stay
   model-invocable, rules live in their own `skills/` entries.
-- `plugins/bard/skills/bard-render/tools-image.json` pins the render image
-  by digest and ships with the plugin install; it is rewritten only by
-  the publish workflow's lock-update pull request. While no published digest
-  exists the `digest` stays `null` and the render stays inert.
+- Development checkouts can use `plugins/bard/skills/bard-render/tools-image.json`.
+  Installed copies use the public Release metadata for their exact plugin
+  version. The renderer verifies the attestation before using the digest.
 
 ## Verification
 
@@ -142,69 +140,24 @@ input and confirm that the broken proposal is rejected.
 
 ## CI/CD
 
-- `.github/workflows/ci.yml` runs on pushes to main, pull requests,
-  `workflow_dispatch` (used by the publish workflow to gate the image-pin
-  PR; accepts a `ref` input like `workflow_call`), and `workflow_call`.
-  Pull-request jobs also run on `bot/` automation branches: required checks
-  are read from the pull_request check suite, so skipping them there
-  would leave the pin/bump PRs permanently blocked. It runs `verify` (Python 3.12/3.13 matrix:
-  ruff, format, pyright, and pytest), `independent-check` (required
-  score PNG generation inside the pinned image, gated on a cryptographic
-  verification of the lock's provenance attestation via
-  `BARD_VERIFY_ATTESTATION=require` + `render_score_png.py --prewarm`),
-  `pin-script-guard` (runs `test_publish_image_pin_pr.py` on PRs that
-  touch the pin-PR script, its tests, or the publish workflow), and
-  `plugin-load` (checks
-  `Plugin.load` with `openhands-sdk==1.63.1` from the `sdk-check` group).
-- `.github/workflows/release.yml` is `workflow_dispatch` only. A `bump` input
-  (defaulting to patch) or an explicit `version` input controls the release.
-  A `dry_run` input rehearses the release: version arithmetic and tag checks
-  run, and downstream verify/install-smoke/build jobs still execute, but
-  nothing is committed, pushed, tagged, or released.
-  The bump-version state machine lives in `scripts/release_bump.sh`
-  (the workflow step is a thin wrapper) and is covered by
-  `tests/test_release_bump.py`, which exercises it against a stubbed `gh`
-  and local git remotes.
-  A greater explicit version runs `scripts/bump_version.py`, updates
-  plugin.json, pyproject.toml, both SKILL.md files, and uv.lock, and commits
-  the changes to main — or, when the ruleset rejects the direct push, opens a
-  version-bump pull request and auto-merges it with `gh pr merge --auto`
-  using the same self-approve + dispatched checks flow as the publish
-  workflow — checks that the `v<version>` tag does not exist, and then
-  runs verify, install-smoke, and `gh release create`. An explicit version
-  equal to the current version performs a consistency check, skips the bump
-  commit and push, checks that the tag does not exist, and releases the current
-  main HEAD. The release job renders the shipped sample scores through the
-  pinned `bard-tools` image (no host ABC tools are installed), which also
-  exercises the container path of `render_score_png.py`, and attests the
-  plugin/samples zips with `actions/attest-build-provenance`, uploading
-  the provenance bundle to the release.
-- `.github/workflows/publish-bard-images.yml` builds and publishes the
-  `ghcr.io/<owner>/bard-tools` score-render image on `workflow_dispatch` and
-  on pushes to main that touch `docker/**` or the lock scripts (excluding
-  `docker/README.md` and the pin file itself), then opens a pull request that
-  updates the digest pin in `plugins/bard/skills/bard-render/tools-image.json`
-  — the file the render script reads at render time. The workflow
-  self-approves any approval-gated `pull_request` runs on the pin branch
-  and waits for the pull_request check suites, which are what satisfy the
-  required checks; `ci.yml` and `workflow-lint.yml` are dispatched on the
-  pin branch only as a fallback when no pull_request run appears (the
-  dispatched runs never satisfy required checks). It auto-merges the
-  PR via `gh pr merge --auto` (the merge queue is not enabled) — no
-  manual steps. After the merge lands it dispatches `ci.yml`, `locked-image-check.yml`, and
-  `workflow-lint.yml` on main fire-and-forget; `main-ci-failure-issue.yml` turns a failed main
-  run into a tracking issue.
-  A `dry_run` dispatch input rehearses the publish: the image is built
-  into the local daemon (`push: false`, `load: true`) and the Trivy gates,
-  SBOM generation, measurement, and smoke checks still run against the
-  local tag, but nothing is pushed to the registry, `:latest` is not
-  promoted, no attestation is stored, the digest-lock PR is not opened,
-  no post-merge workflow is dispatched, and no SARIF reaches code
-  scanning.
-- `.github/workflows/locked-image-check.yml` validates the render-image
-  lock, verifies available provenance and SBOM attestations, renders the
-  shipped score example through `render_score_png.py`, and retains smoke
-  output.
+- `.github/workflows/ci.yml` runs on pushes to main, pull requests, manual
+  runs, and reusable calls. It verifies Python, checks the development lock,
+  and checks plugin loading. Release policy changes run ShellCheck and
+  the policy tests.
+- `.github/workflows/release.yml` runs on human-created stable version tags.
+  It resolves a gated image for the tagged commit or an ancestor with
+  unchanged image and gate inputs, verifies the remote plugin install, and
+  renders samples with that digest. Only the approved `production` job may
+  promote the digest or create a Release for the existing tag. It signs the
+  versioned image metadata and ZIPs before publishing them together.
+- `.github/workflows/publish-bard-images.yml` builds SHA-tagged candidates.
+  It attaches build provenance only after the digest passes the smoke,
+  measurement, Trivy and SBOM gates. It never promotes stable image tags
+  or opens digest-lock pull requests. Pull requests and `dry_run` runs rehearse
+  the gates without pushing or attesting.
+- `.github/workflows/locked-image-check.yml` verifies the development lock
+  and renders the shipped score example.
+
 - `.github/workflows/check-dependency-updates.yml` runs
   `scripts/check_dependency_updates.py` weekly and on `workflow_dispatch`,
   aggregating update candidates (PyPI direct/lock drift, uv pin, Python
@@ -232,7 +185,7 @@ input and confirm that the broken proposal is rejected.
   record the evaluation — including reasons for non-adoption — in the PR
   or under `docs/research/`.
 - `.github/workflows/main-ci-failure-issue.yml` watches completed main
-  runs of CI, Container hardening audit, Digest lock PR sweep, Dependency
+  runs of CI, Container hardening audit, Dependency
   update check, Locked image check, PR branch cleanup, Publish bard images,
   Release, Scorecard, and Workflow lint (`workflow_run`), and files or
   closes a `ci-main-failure` tracking issue on failure/success; queued
@@ -240,19 +193,13 @@ input and confirm that the broken proposal is rejected.
 - `.github/workflows/workflow-lint.yml` runs actionlint (structural YAML
   checks) and zizmor on every pull request, on pushes to main that touch
   `.github/**`, on
-  `workflow_dispatch` (used by the publish workflow to gate the image-pin
-  PR), and weekly, and uploads the results to code scanning as SARIF.
+  `workflow_dispatch`, and weekly, and uploads the results to code scanning as SARIF.
   `zizmor` is a required status check, so the pull-request trigger must
   not be path-filtered. Zizmor runs from a sha256-verified wheel with
   `GH_TOKEN` online audits, `--offline` on `bot/update-image-digests-*`
   branches, and gates on the recorded SARIF results.
 - CodeQL analysis is repo-managed via `.github/workflows/codeql.yml`
   (codeql-action v4, pinned).
-- `.github/workflows/digest-lock-sweep.yml` retries stalled digest-lock PR
-  merges every 6 hours (the branch ruleset still gates them) and
-  dispatches `ci.yml`/`locked-image-check.yml` on main after a merge or
-  any recent lock merge that lacks a post-merge dispatch, since bot merges
-  do not fire push events.
 - `.github/workflows/cache-sweep.yml` deletes stale actions caches
   monthly: `trivy-db-*` keys outside the current ISO week, `cache-trivy-*`
   daily keys older than two days, and the unbounded buildx gha
@@ -276,16 +223,6 @@ input and confirm that the broken proposal is rejected.
   excluded (Dependabot's bundled uv cannot satisfy `[tool.uv] required-version`),
   so Python dependency updates stay covered by the weekly
   check-dependency-updates.yml report.
-
-Digest-lock PRs use `scripts/publish_image_pin_pr.sh`: the publisher waits
-for the lock PR's `pull_request` runs and dispatches `ci.yml` and
-`workflow-lint.yml` on the lock branch only when none appear, then polls
-the authoritative required-check set for up to 15 minutes. Non-required
-failures do not block publishing; a concluded required-check failure or a PR
-closed without merge fails the job. A PR merged externally triggers the
-existing post-merge main workflows. If required checks are still pending at
-the deadline, the publisher arms squash auto-merge with branch deletion and
-exits successfully.
 
 SPDX SBOM generation prefers registry pulls, uses runner temporary storage,
 and disables file metadata. The attested SBOM is package-level SPDX 2.3;
