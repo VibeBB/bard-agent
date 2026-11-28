@@ -9,7 +9,6 @@ on:
       - "Container hardening audit"
       - "Dependency update check"
       - "Locked image check"
-      - "Digest lock PR sweep"
       - "PR branch cleanup"
       - "Publish bard images"
       - "Release"

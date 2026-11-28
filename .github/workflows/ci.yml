@@ -35,7 +35,7 @@ jobs:
     cache-mode: none
     outputs:
       code: ${{ steps.scope.outputs.code }}
-      pinscript: ${{ steps.scope.outputs.pinscript }}
+      release_policy: ${{ steps.scope.outputs.release_policy }}
     steps:
       - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
@@ -66,11 +66,11 @@ jobs:
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
-          pinscript=false
-          if grep -qE '^(scripts/publish_image_pin_pr\.sh|tests/test_publish_image_pin_pr\.py|\.github/workflows/publish-bard-images\.yml)$' "$RUNNER_TEMP/changed-files"; then
-            pinscript=true
+          release_policy=false
+          if grep -qE '^(scripts/(validate_release\.sh|validate_release_candidate\.py|bump_version\.py)|tests/test_release_policy\.py|\.github/workflows/(release|publish-bard-images)\.yml)$' "$RUNNER_TEMP/changed-files"; then
+            release_policy=true
           fi
-          echo "pinscript=$pinscript" >> "$GITHUB_OUTPUT"
+          echo "release_policy=$release_policy" >> "$GITHUB_OUTPUT"
 
   verify:
     runs-on: ubuntu-26.04
@@ -233,12 +233,9 @@ jobs:
       - name: Wait for hadolint
         wait: hadolint
 
-  # prodeng-style guard: the pin-PR script drives branch protection and
-  # auto-merge during real publishes, so its stub tests run on PRs that
-  # touch the script, its tests, or the publishing workflow.
-  pin-script-guard:
+  release-policy:
     needs: changes
-    if: needs.changes.outputs.pinscript == 'true'
+    if: needs.changes.outputs.release_policy == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -252,11 +249,13 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.14"
-          cache-suffix: pin-script-guard
+          cache-suffix: release-policy
       - name: Sync dependencies
         run: uv sync --locked
-      - name: Run pin-PR script tests
-        run: uv run pytest tests/test_publish_image_pin_pr.py -q
+      - name: Check release policy
+        run: |
+          shellcheck scripts/validate_release.sh
+          uv run pytest tests/test_release_policy.py -q
 
   independent-check:
     needs: changes

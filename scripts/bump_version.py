@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
 VERSION_FILES = [
     "plugins/bard/.plugin/plugin.json",
@@ -61,6 +61,10 @@ def _check_consistent(versions: dict[str, str]) -> str:
     if not SEMVER_RE.match(current):
         raise BumpError(f"current version '{current}' is not X.Y.Z")
     return current
+
+
+def current_version(root: Path) -> str:
+    return _check_consistent(_read_versions(root))
 
 
 def _parse(version: str) -> tuple[int, int, int]:
@@ -116,9 +120,9 @@ def main(argv: list[str] | None = None) -> int:
 
     root = Path(args.root)
     try:
-        current = _check_consistent(_read_versions(root))
-        if args.set_version:
-            new = args.set_version.lstrip("v")
+        current = current_version(root)
+        if args.set_version is not None:
+            new = args.set_version.removeprefix("v")
             if not SEMVER_RE.match(new):
                 raise BumpError(f"--set '{new}' is not X.Y.Z")
             if not _gt(new, current):

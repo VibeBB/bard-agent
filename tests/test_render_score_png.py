@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 
 import pytest
 
@@ -39,6 +42,22 @@ def score_module() -> Any:
     return module
 
 
+def test_installed_render_does_not_fall_back_to_development_lock(
+    score_module: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def unavailable(_path: Path) -> None:
+        raise ValueError("invalid metadata")
+
+    monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module.shutil, "which", _which_gh_and_docker)
+    monkeypatch.setattr(score_module, "PIN_PATH", _pin_file(tmp_path))
+    monkeypatch.setattr(score_module.bard_release_image, "resolve", unavailable)
+    monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
+    monkeypatch.setenv("BARD_VERIFY_ATTESTATION", "off")
+    with pytest.raises(score_module.RenderError, match="invalid metadata"):
+        score_module.prewarm_tools_image()
+
+
 # ---------------------------------------------------------------------------
 # container render (the only render path)
 
@@ -57,6 +76,71 @@ def _no_tools(_name: str) -> str | None:
 
 def _unexpected_which(_name: str) -> str | None:
     pytest.fail("unexpected tool lookup")
+
+
+def test_installed_render_skips_before_fetching_metadata(
+    score_module: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    def unexpected_lookup(_path: Path) -> None:
+        pytest.fail("resolved release metadata before checking local tools")
+
+    monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module.shutil, "which", _no_tools)
+    monkeypatch.setattr(
+        score_module.bard_release_image, "resolve_if_released", unexpected_lookup
+    )
+    monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
+    with pytest.raises(score_module.RenderError, match="docker not on PATH") as error:
+        score_module.prewarm_tools_image()
+    assert error.value.exit_code == score_module.EXIT_NO_TOOLS
+
+
+@pytest.mark.parametrize("release", [True, False])
+def test_installed_render_needs_gh_only_for_release(
+    score_module: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, release: bool
+) -> None:
+    verifier = score_module.bard_release_image
+
+    plugin_root = tmp_path / "plugin"
+    metadata = plugin_root / ".plugin"
+    metadata.mkdir(parents=True)
+    (metadata / "plugin.json").write_text('{"version":"1.2.3"}', encoding="utf-8")
+    manifest = json.dumps(
+        {
+            "tag": "v1.2.3",
+            "image": verifier.IMAGE,
+            "digest": "sha256:" + "01" * 32,
+            "commit": "ab" * 20,
+        }
+    ).encode("utf-8")
+    base = f"https://github.com/{verifier.REPOSITORY}/releases/download/v1.2.3"
+    assets = {
+        f"{base}/{verifier.MANIFEST}": manifest,
+        f"{base}/{verifier.BUNDLE}": b"bundle",
+    }
+
+    def urlopen(url: str, *, timeout: int) -> io.BytesIO:
+        if release and url in assets:
+            return io.BytesIO(assets[url])
+        raise HTTPError(url, 404, "not found", HTTPMessage(), None)
+
+    monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module, "PLUGIN_ROOT", plugin_root)
+    monkeypatch.setattr(score_module, "PIN_PATH", _pin_file(tmp_path))
+    monkeypatch.setattr(score_module.shutil, "which", _which_docker_only)
+    monkeypatch.setattr(verifier, "urlopen", urlopen)
+    monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
+    if release:
+        with pytest.raises(
+            score_module.RenderError, match=r"GitHub CLI \(gh\) is required"
+        ) as error:
+            score_module.prewarm_tools_image()
+        assert error.value.exit_code == score_module.EXIT_NO_TOOLS
+    else:
+        pin = score_module._docker_pin()
+        assert pin is not None and pin["ref"] == f"{verifier.IMAGE}@sha256:" + "ab" * 32
 
 
 def _pin_file(tmp_path: Path, digest: object = "sha256:" + "ab" * 32) -> Path:

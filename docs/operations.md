@@ -8,8 +8,7 @@ the [README](../README.md).
 
 `publish-bard-images.yml` generates and attests a package-level SPDX-2.3 SBOM
 for the published digest, uploads the full Syft SBOM as a 90-day workflow-run
-artifact, and records the attested SBOM URL as `sbom_attestation` in the image
-lock. The attested SBOM omits file entries and relationships involving files
+artifact. The attested SBOM omits file entries and relationships involving files
 to stay below the 16 MiB limit. `locked-image-check.yml` verifies the
 SBOM attestation when present; an absent URL warns and continues. It also
 renders the shipped score example through `render_score_png.py` and uploads
@@ -17,47 +16,38 @@ the smoke output.
 
 ## Release process
 
-Distribution uses git tags ([ADR-0004](adr/ADR-0004-ci-cd-release-by-tag.md)).
-Run the `release` workflow manually with `workflow_dispatch`. Select a `bump`
-input (`patch`/`minor`/`major`, defaulting to `patch`) or a `version` input
-(an explicit `X.Y.Z` override). It runs only on `main` and proceeds as follows:
+Distribution uses unsigned, maintainer-created stable version tags.
 
-1. **bump-version** — `scripts/release_bump.sh` resolves the version via
-   `scripts/bump_version.py`, which checks the versions in
-   `plugins/bard/.plugin/plugin.json`, `pyproject.toml`, both `SKILL.md` files,
-   and `uv.lock`, writes the new version, and checks that the `v<version>` tag
-   does not already exist before committing to `main`. When the ruleset
-   rejects the direct push, the script routes the bump through an
-   auto-merged fallback pull request. The script is covered by
-   `tests/test_release_bump.py` (stubbed `gh`, local git remotes).
-   An explicit `version` equal to the current version skips the bump commit and
-   releases the current `main` HEAD.
-2. **verify** — runs the normal CI (lint, type checks, and tests) through the
-   reusable workflow.
-3. **install-smoke** — installs from the target SHA with `install_plugin` and
-   checks the agent, skill, and command listings.
-4. **release** — creates plugin and score-sample ZIP files, then creates the
-   `v<version>` tag and Release with `gh release create`, attests the zips
-   with a build-provenance attestation (`actions/attest-build-provenance`),
-   and uploads the provenance bundle as
-   `bard-v<version>-provenance.intoto.jsonl`. Verify a downloaded asset
-   with:
-   `gh attestation verify dist/bard-plugin-v<version>.zip --repo VibeBB/bard-agent --signer-workflow VibeBB/bard-agent/.github/workflows/release.yml`
-
-If any step fails, neither a tag nor a Release is created.
+1. Check that the intended tag is unused:
+   `git ls-remote --exit-code --tags origin refs/tags/vX.Y.Z` must return
+   exit status 2 (no matching tag). Stop on any other result.
+2. Run `uv run python scripts/bump_version.py --set X.Y.Z` and merge the
+   version bump through a pull request. Before tagging, confirm that the
+   image publisher succeeded for the target commit or a first-parent ancestor
+   with identical image and gate inputs.
+3. Push the unsigned `vX.Y.Z` tag on the verified `main` commit. The release
+   workflow validates the tag, version files, candidate provenance, and
+   `production` policy. Normal CI, tag-based SDK install, and score renders
+   using that exact digest must pass.
+4. Approve the deployment in `production`. The publish job rechecks the
+   policy, candidate and absence of any Release (including drafts), then
+   promotes the same digest and creates a Release without creating a tag.
+5. The Release contains both ZIPs, their provenance bundle, and the signed
+   `bard-tools-image.json` with `bard-tools-image.bundle.jsonl`. Existing
+   Releases are never modified by the workflow. A failed run without a
+   Release can be rerun; fix a released version with a new patch tag.
 
 ## Tools image provenance
 
-The `publish-bard-images.yml` workflow attaches a GitHub build-provenance
-attestation to the published `bard-tools` image. Its attestation URL is stored
-in `plugins/bard/skills/bard-render/tools-image.json` alongside the image
-digest.
+`publish-bard-images.yml` pushes public SHA-tagged candidates. It attaches
+build provenance only after the immutable digest passes the smoke, measurement,
+Trivy, and SBOM gates. The release workflow verifies the publisher identity,
+source commit and ref, and requires the candidate and release commits to have
+identical image and gate inputs. It rejects pre-migration attestations because
+the publisher workflow itself is one of those inputs.
 
-Dispatch the workflow with `dry_run=true` to rehearse a publish: the image is
-built into the local daemon and the Trivy gates, SBOM generation, measurement,
-and smoke checks still run, but nothing is pushed, promoted (`:latest`),
-attested, locked, or dispatched, and no SARIF reaches code scanning. The run
-summary lists every skipped step.
+Dispatch the image publisher with `dry_run=true` to rehearse against a local
+image without publishing, attesting or uploading SARIF to code scanning.
 
 ## Container hardening
 
@@ -252,14 +242,50 @@ Runtime policy surfaces that the plugin declares but the host executes:
 
 ## Launcher-side verification
 
-`BARD_VERIFY_ATTESTATION` accepts `auto` (the default), `require`, or `off`.
-The renderer verifies the lock entry with `gh attestation verify` immediately
-before pulling. `render_score_png.py --prewarm` verifies even when the pinned
-image is already local. In `auto`, an image override, missing attestation,
-missing `gh`, or failed `gh auth status` prints one note and skips verification; once
-verification starts, failure or timeout stops the pull. `require` treats the
-skip conditions as errors, while `off` never verifies. A locally present
-image is not re-verified during ordinary rendering.
+A tag installation still uses `github:VibeBB/bard-agent`. When a render is
+requested, the plugin reads its installed version and downloads the image
+manifest and signature bundle from that exact Release. A recent GitHub CLI
+(`gh`) and network access are required on the render host; GitHub login is
+not required for bundle verification. The verifier checks the repository,
+release workflow, tag and commit before Docker uses the digest.
+
+Default-branch installs and legacy releases can use the checked-in lock
+only when GitHub returns 404 for both release assets and the verifier does
+not exist at that version tag. A tag containing the verifier requires both
+assets, even before publication. A partial upload, malformed metadata,
+failed signature, or network error stops execution rather than falling
+back. Neither path resolves a mutable `:latest` tag.
+
+If the post-publish check fails, do not rerun the write job: it refuses to
+modify the existing Release. With a recent `gh` and a local checkout of the
+published tag, rerun the same verifier without changing GitHub or GHCR:
+
+```bash
+PYTHONPATH=plugins/bard/skills/bard-render/scripts python3 - <<'PY'
+import subprocess
+from pathlib import Path
+
+from bard_release_image import IMAGE, resolve
+
+metadata = resolve(Path("plugins/bard/.plugin/plugin.json"))
+commit = subprocess.check_output(
+    ["git", "rev-parse", "HEAD"], encoding="utf-8"
+).strip()
+if metadata.commit != commit:
+    raise SystemExit("published metadata does not match the checked-out tag")
+print(f"{IMAGE}@{metadata.digest}")
+PY
+```
+
+Compare the printed digest with the candidate recorded by the release job.
+If verification still fails or the digest differs, leave that Release
+untouched and publish a fix on a new version tag.
+
+Development checkouts retain the `tools-image.json` lock and
+`BARD_VERIFY_ATTESTATION=auto|require|off` for its OCI provenance. That
+setting does not disable verification of installed release metadata.
+`BARD_TOOLS_IMAGE` remains an explicit developer override.
+`render_score_png.py --prewarm` verifies the selected pin before pulling.
 
 ## Local verification
 
@@ -277,10 +303,6 @@ Run the full `uv run pytest -q` before submitting.
 ## CI runner network auditing
 
 CI and image-publishing jobs use `step-security/harden-runner` in audit-only mode. It observes network egress without blocking requests; per-run insights are available in the GitHub Actions job summary.
-
-## Digest-lock PR verification
-
-The publisher waits briefly for the lock PR's own `pull_request` runs, which are the only runs that satisfy required checks; it dispatches `ci.yml` and `workflow-lint.yml` on the lock branch only when none appear. It then polls the authoritative required-check set for up to 15 minutes. Non-required failures do not block publishing; a concluded required-check failure or a PR closed without merge fails the job. A PR merged externally triggers the existing post-merge main workflows without waiting for their results. If required checks remain pending at the deadline, the publisher arms squash auto-merge with branch deletion and exits successfully so branch protection can complete the merge. Bot merges do not fire push events, so `digest-lock-sweep.yml` dispatches `ci.yml` and `locked-image-check.yml` on main after any sweep merge or recent lock merge that lacks a post-merge dispatch.
 
 SPDX generation prefers the GHCR registry source, writes temporary data under
 the runner's temporary directory, and disables file metadata. The publisher
@@ -333,17 +355,11 @@ The following live in repository Settings rather than code; they are
 intentional for the solo-maintainer bot-merge workflow and are recorded
 here so audits do not re-flag them:
 
-- Branch protection does not require approving reviews, code owners, or
-  "apply to administrators": every merge is performed by automation
-  (digest-lock, version-bump, and Devin PRs), so required approvers would
-  only add friction to a pipeline that already gates on the required-check
-  set. OpenSSF Scorecard reports this as Branch-Protection 3 and
-  Code-Review 0; that is the recorded trade-off, not an oversight.
+- Require CODEOWNERS review for Actions changes. Configure the `production`
+  Environment with a required reviewer, administrator bypass disabled, and
+  only the custom `v*` tag deployment policy.
 - The Dependency graph must stay enabled for `dependency-review.yml` to
   evaluate pull requests.
-- `release.yml` is dispatch-only; run it once with `dry_run=true` before
-  the first real release to rehearse bump, verify, and install-smoke
-  without creating a GitHub release.
 
 ## Dependency update decisions
 
