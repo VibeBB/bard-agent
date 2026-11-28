@@ -13,6 +13,7 @@ on:
     paths:
       - "docker/**"
       - ".dockerignore"
+      - ".trivyignore"
       - ".github/workflows/publish-bard-images.yml"
       - "scripts/package_level_sbom.py"
       - "scripts/measure_image_tools.py"
@@ -23,6 +24,7 @@ on:
     paths:
       - "docker/**"
       - ".dockerignore"
+      - ".trivyignore"
       - ".github/workflows/publish-bard-images.yml"
       - "scripts/package_level_sbom.py"
       - "scripts/measure_image_tools.py"

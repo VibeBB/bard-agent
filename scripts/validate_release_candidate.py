@@ -16,6 +16,7 @@ REPO = "VibeBB/bard-agent"
 PUBLISHER = ".github/workflows/publish-bard-images.yml"
 INPUTS = (
     ".dockerignore",
+    ".trivyignore",
     "docker/bard-tools.Dockerfile",
     PUBLISHER,
     "scripts/measure_image_tools.py",
