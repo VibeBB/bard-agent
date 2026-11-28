@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from contextlib import nullcontext
+from http.client import HTTPMessage
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -92,10 +93,12 @@ def test_missing_metadata_uses_lock_only_for_default_branch_or_legacy_tag(
     plugin_json.write_text('{"version":"1.2.3"}', encoding="utf-8")
 
     def urlopen(url: str, *, timeout: int) -> object:
-        marker = f"https://raw.githubusercontent.com/{installed.REPOSITORY}/refs/tags/{TAG}"
+        marker = (
+            f"https://raw.githubusercontent.com/{installed.REPOSITORY}/refs/tags/{TAG}"
+        )
         if tag_requires_metadata and url == f"{marker}/{installed.VERIFIER_PATH}":
             return nullcontext()
-        raise HTTPError(url, 404, "not found", {}, None)
+        raise HTTPError(url, 404, "not found", HTTPMessage(), None)
 
     monkeypatch.setattr(installed, "urlopen", urlopen)
     if tag_requires_metadata:
