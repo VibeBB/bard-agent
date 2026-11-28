@@ -163,15 +163,12 @@ def _docker_pin() -> ImagePin | None:
     if not _development_checkout():
         if shutil.which("docker") is None:
             raise _docker_missing()
-        if shutil.which("gh") is None:
-            raise RenderError(
-                "gh is not on PATH — required to verify Bard release image metadata",
-                EXIT_NO_TOOLS,
-            )
         try:
             image = bard_release_image.resolve_if_released(
                 PLUGIN_ROOT / ".plugin/plugin.json"
             )
+        except bard_release_image.MissingGitHubCLI as exc:
+            raise RenderError(str(exc), EXIT_NO_TOOLS) from exc
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise RenderError(
                 f"cannot verify Bard release image metadata: {exc}", EXIT_TOOL_FAILED

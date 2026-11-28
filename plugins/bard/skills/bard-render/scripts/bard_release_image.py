@@ -35,6 +35,10 @@ class MissingManifest(ValueError):
         self.tag = tag
 
 
+class MissingGitHubCLI(ValueError):
+    pass
+
+
 def _download(tag: str, asset: str) -> bytes:
     url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{asset}"
     with urlopen(url, timeout=30) as response:  # noqa: S310 - fixed HTTPS origin and asset names
@@ -99,32 +103,41 @@ def verify_local(plugin_json: Path, manifest: Path, bundle: Path) -> ReleaseImag
     image = _manifest(data, tag)
     gh = shutil.which("gh")
     if gh is None:
-        raise ValueError("GitHub CLI (gh) is required to verify Bard release metadata")
-    subprocess.run(
-        [
-            gh,
-            "attestation",
-            "verify",
-            str(manifest),
-            "--bundle",
-            str(bundle),
-            "--repo",
-            REPOSITORY,
-            "--signer-workflow",
-            RELEASE_WORKFLOW,
-            "--source-ref",
-            f"refs/tags/{tag}",
-            "--source-digest",
-            image.commit,
-            "--signer-digest",
-            image.commit,
-            "--deny-self-hosted-runners",
-        ],
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-        timeout=120,
-    )
+        raise MissingGitHubCLI(
+            "GitHub CLI (gh) is required to verify Bard release metadata"
+        )
+    try:
+        subprocess.run(
+            [
+                gh,
+                "attestation",
+                "verify",
+                str(manifest),
+                "--bundle",
+                str(bundle),
+                "--repo",
+                REPOSITORY,
+                "--signer-workflow",
+                RELEASE_WORKFLOW,
+                "--source-ref",
+                f"refs/tags/{tag}",
+                "--source-digest",
+                image.commit,
+                "--signer-digest",
+                image.commit,
+                "--deny-self-hosted-runners",
+            ],
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+    except subprocess.CalledProcessError as exc:
+        output = "\n".join(part.strip() for part in (exc.stdout, exc.stderr) if part)
+        detail = f": {output}" if output else ""
+        raise ValueError(
+            f"gh attestation verify exited {exc.returncode}{detail}"
+        ) from exc
     return image
 
 

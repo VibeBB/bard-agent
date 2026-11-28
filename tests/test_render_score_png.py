@@ -9,7 +9,6 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -76,30 +75,49 @@ def _unexpected_which(_name: str) -> str | None:
     pytest.fail("unexpected tool lookup")
 
 
-@pytest.mark.parametrize(
-    ("which", "missing"), [(_no_tools, "docker"), (_which_docker_only, "gh")]
-)
 def test_installed_render_skips_before_fetching_metadata(
     score_module: Any,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    which: Callable[[str], str | None],
-    missing: str,
 ) -> None:
     def unexpected_lookup(_path: Path) -> None:
         pytest.fail("resolved release metadata before checking local tools")
 
     monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
-    monkeypatch.setattr(score_module.shutil, "which", which)
+    monkeypatch.setattr(score_module.shutil, "which", _no_tools)
     monkeypatch.setattr(
         score_module.bard_release_image, "resolve_if_released", unexpected_lookup
     )
     monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
-    with pytest.raises(
-        score_module.RenderError, match=rf"{missing} .*not on PATH"
-    ) as error:
+    with pytest.raises(score_module.RenderError, match="docker not on PATH") as error:
         score_module.prewarm_tools_image()
     assert error.value.exit_code == score_module.EXIT_NO_TOOLS
+
+
+@pytest.mark.parametrize("release", [True, False])
+def test_installed_render_needs_gh_only_for_release(
+    score_module: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, release: bool
+) -> None:
+    verifier = score_module.bard_release_image
+
+    def resolve(_path: Path) -> None:
+        if release:
+            raise verifier.MissingGitHubCLI("GitHub CLI is required")
+
+    monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module, "PIN_PATH", _pin_file(tmp_path))
+    monkeypatch.setattr(score_module.shutil, "which", _which_docker_only)
+    monkeypatch.setattr(verifier, "resolve_if_released", resolve)
+    monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
+    if release:
+        with pytest.raises(
+            score_module.RenderError, match="GitHub CLI is required"
+        ) as error:
+            score_module.prewarm_tools_image()
+        assert error.value.exit_code == score_module.EXIT_NO_TOOLS
+    else:
+        pin = score_module._docker_pin()
+        assert pin is not None and "@sha256:" in pin["ref"]
 
 
 def _pin_file(tmp_path: Path, digest: object = "sha256:" + "ab" * 32) -> Path:

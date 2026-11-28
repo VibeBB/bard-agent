@@ -101,15 +101,12 @@ def _findings(root: Path | None) -> list[str]:
         lines.append(
             "bard-tools pin: verified from versioned Release metadata at render time"
         )
-    if not (found["docker"] and (pin_ok if development else found["gh"])):
-        lines.append(
-            "score.png unavailable: needs docker and "
-            + (
-                "a development image pin"
-                if development
-                else "GitHub CLI to verify the release"
-            )
-        )
+    if not found["docker"]:
+        lines.append("score.png unavailable: needs docker")
+    elif development and not pin_ok:
+        lines.append("score.png unavailable: needs a development image pin")
+    elif not development and not found["gh"]:
+        lines.append("score.png release verification unavailable: needs GitHub CLI")
     lines.append(_liaison_line())
     return lines
 

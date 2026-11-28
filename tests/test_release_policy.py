@@ -88,7 +88,9 @@ def test_rejects_invalid_release_asset_and_bad_signature(
         encoding: str,
         timeout: int,
     ) -> None:
-        raise subprocess.CalledProcessError(1, args)
+        raise subprocess.CalledProcessError(
+            1, args, "verification detail", "invalid signature"
+        )
 
     monkeypatch.setattr(installed, "_download", download)
     monkeypatch.setattr(installed.shutil, "which", lambda _: "/usr/bin/gh")
@@ -96,7 +98,7 @@ def test_rejects_invalid_release_asset_and_bad_signature(
     with pytest.raises(ValueError, match="invalid Bard release image metadata"):
         installed.resolve(plugin)
     entry["tag"] = TAG
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(ValueError, match=r"verification detail\ninvalid signature"):
         installed.resolve(plugin)
 
 
@@ -185,6 +187,11 @@ def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
         "metadata = verify_local("
     )
     assert publish.index("metadata = verify_local(") < publish.index("--publish-check")
+    post_publish = publish.split(
+        "Verify the published image metadata as an installed plugin", 1
+    )[1]
+    assert "unset GH_TOKEN GITHUB_TOKEN" in post_publish
+    assert "github.token" not in post_publish
     assert publish.index("--publish-check") < publish.index("imagetools create")
     assert publish.index("gh release create") < publish.index("metadata = resolve(")
 
