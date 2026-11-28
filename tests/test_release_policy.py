@@ -7,7 +7,9 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -82,6 +84,28 @@ def test_rejects_invalid_release_asset_and_bad_signature(
         installed.resolve(plugin)
 
 
+@pytest.mark.parametrize("tag_requires_metadata", [True, False])
+def test_missing_metadata_uses_lock_only_for_default_branch_or_legacy_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tag_requires_metadata: bool
+) -> None:
+    plugin_json = tmp_path / "plugin.json"
+    plugin_json.write_text('{"version":"1.2.3"}', encoding="utf-8")
+
+    def urlopen(url: str, *, timeout: int) -> object:
+        if tag_requires_metadata and "raw.githubusercontent.com" in url:
+            return nullcontext()
+        raise HTTPError(url, 404, "not found", {}, None)
+
+    monkeypatch.setattr(installed, "urlopen", urlopen)
+    if tag_requires_metadata:
+        with pytest.raises(installed.MissingManifest, match=TAG):
+            installed.resolve_if_released(plugin_json)
+    else:
+        assert installed.resolve_if_released(plugin_json) is None
+        with pytest.raises(installed.MissingManifest, match=TAG):
+            installed.resolve(plugin_json)
+
+
 def test_candidate_falls_back_only_to_unchanged_attested_inputs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -140,6 +164,7 @@ def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
     assert "gh release create" in publish and "--verify-tag" in publish
     assert publish.index("Attest versioned image") < publish.index("--publish-check")
     assert publish.index("--publish-check") < publish.index("imagetools create")
+    assert publish.index("gh release create") < publish.index("metadata = resolve(")
 
 
 def test_production_policy_refuses_draft_on_later_api_page(tmp_path: Path) -> None:

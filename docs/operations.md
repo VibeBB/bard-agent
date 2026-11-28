@@ -247,9 +247,14 @@ requested, the plugin reads its installed version and downloads the image
 manifest and signature bundle from that exact Release. A recent GitHub CLI
 (`gh`) and network access are required on the render host; GitHub login is
 not required for bundle verification. The verifier checks the repository,
-release workflow, tag and commit before Docker uses the digest. Missing or
-invalid metadata stops the render; it never falls back to `:latest` or to the
-development lock.
+release workflow, tag and commit before Docker uses the digest.
+
+Default-branch installs and legacy releases can use the checked-in lock
+only when GitHub returns 404 for both release assets and the verifier does
+not exist at that version tag. A tag containing the verifier requires both
+assets, even before publication. A partial upload, malformed metadata,
+failed signature, or network error stops execution rather than falling
+back. Neither path resolves a mutable `:latest` tag.
 
 Development checkouts retain the `tools-image.json` lock and
 `BARD_VERIFY_ATTESTATION=auto|require|off` for its OCI provenance. That

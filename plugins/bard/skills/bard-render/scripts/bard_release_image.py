@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 REPOSITORY = "VibeBB/bard-agent"
@@ -16,6 +17,7 @@ IMAGE = "ghcr.io/vibebb/bard-tools"
 RELEASE_WORKFLOW = f"{REPOSITORY}/.github/workflows/release.yml"
 MANIFEST = "bard-tools-image.json"
 BUNDLE = "bard-tools-image.bundle.jsonl"
+VERIFIER_PATH = "plugins/bard/skills/bard-render/scripts/bard_release_image.py"
 VERSION_RE = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
@@ -25,6 +27,12 @@ MAX_ASSET_BYTES = 1024 * 1024
 class ReleaseImage(NamedTuple):
     digest: str
     commit: str
+
+
+class MissingManifest(ValueError):
+    def __init__(self, tag: str) -> None:
+        super().__init__(f"missing release image metadata for {tag}")
+        self.tag = tag
 
 
 def _download(tag: str, asset: str) -> bytes:
@@ -62,10 +70,15 @@ def resolve(plugin_json: Path) -> ReleaseImage:
     if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
         raise ValueError("invalid Bard plugin version")
     tag = f"v{version}"
+    try:
+        data = _download(tag, MANIFEST)
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+        raise MissingManifest(tag) from exc
     gh = shutil.which("gh")
     if gh is None:
         raise ValueError("GitHub CLI (gh) is required to verify Bard release metadata")
-    data = _download(tag, MANIFEST)
     image = _manifest(data, tag)
     with tempfile.TemporaryDirectory(prefix="bard-image-") as tmp:
         manifest = Path(tmp) / MANIFEST
@@ -97,3 +110,26 @@ def resolve(plugin_json: Path) -> ReleaseImage:
             timeout=120,
         )
     return image
+
+
+def resolve_if_released(plugin_json: Path) -> ReleaseImage | None:
+    try:
+        return resolve(plugin_json)
+    except MissingManifest as missing:
+        tag = missing.tag
+        try:
+            _download(tag, BUNDLE)
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+        else:
+            raise missing
+        url = f"https://raw.githubusercontent.com/{REPOSITORY}/refs/tags/{tag}/{VERIFIER_PATH}"
+        try:
+            with urlopen(url, timeout=30):
+                pass
+        except HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise
+        raise missing

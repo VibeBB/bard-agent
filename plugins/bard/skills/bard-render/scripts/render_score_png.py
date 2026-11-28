@@ -162,17 +162,20 @@ def _docker_pin() -> ImagePin | None:
         }
     if not _development_checkout():
         try:
-            image = bard_release_image.resolve(PLUGIN_ROOT / ".plugin/plugin.json")
+            image = bard_release_image.resolve_if_released(
+                PLUGIN_ROOT / ".plugin/plugin.json"
+            )
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise RenderError(
                 f"cannot verify Bard release image metadata: {exc}", EXIT_TOOL_FAILED
             ) from exc
-        return {
-            "ref": f"{bard_release_image.IMAGE}@{image.digest}",
-            "image": bard_release_image.IMAGE,
-            "digest": image.digest,
-            "attestation": None,
-        }
+        if image is not None:
+            return {
+                "ref": f"{bard_release_image.IMAGE}@{image.digest}",
+                "image": bard_release_image.IMAGE,
+                "digest": image.digest,
+                "attestation": None,
+            }
     if not PIN_PATH.is_file():
         return None
     try:
