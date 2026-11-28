@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 
 import pytest
 
@@ -100,24 +103,44 @@ def test_installed_render_needs_gh_only_for_release(
 ) -> None:
     verifier = score_module.bard_release_image
 
-    def resolve(_path: Path) -> None:
-        if release:
-            raise verifier.MissingGitHubCLI("GitHub CLI is required")
+    plugin_root = tmp_path / "plugin"
+    metadata = plugin_root / ".plugin"
+    metadata.mkdir(parents=True)
+    (metadata / "plugin.json").write_text('{"version":"1.2.3"}', encoding="utf-8")
+    manifest = json.dumps(
+        {
+            "tag": "v1.2.3",
+            "image": verifier.IMAGE,
+            "digest": "sha256:" + "01" * 32,
+            "commit": "ab" * 20,
+        }
+    ).encode("utf-8")
+    base = f"https://github.com/{verifier.REPOSITORY}/releases/download/v1.2.3"
+    assets = {
+        f"{base}/{verifier.MANIFEST}": manifest,
+        f"{base}/{verifier.BUNDLE}": b"bundle",
+    }
+
+    def urlopen(url: str, *, timeout: int) -> io.BytesIO:
+        if release and url in assets:
+            return io.BytesIO(assets[url])
+        raise HTTPError(url, 404, "not found", HTTPMessage(), None)
 
     monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
+    monkeypatch.setattr(score_module, "PLUGIN_ROOT", plugin_root)
     monkeypatch.setattr(score_module, "PIN_PATH", _pin_file(tmp_path))
     monkeypatch.setattr(score_module.shutil, "which", _which_docker_only)
-    monkeypatch.setattr(verifier, "resolve_if_released", resolve)
+    monkeypatch.setattr(verifier, "urlopen", urlopen)
     monkeypatch.delenv(score_module.IMAGE_ENV, raising=False)
     if release:
         with pytest.raises(
-            score_module.RenderError, match="GitHub CLI is required"
+            score_module.RenderError, match=r"GitHub CLI \(gh\) is required"
         ) as error:
             score_module.prewarm_tools_image()
         assert error.value.exit_code == score_module.EXIT_NO_TOOLS
     else:
         pin = score_module._docker_pin()
-        assert pin is not None and "@sha256:" in pin["ref"]
+        assert pin is not None and pin["ref"] == f"{verifier.IMAGE}@sha256:" + "ab" * 32
 
 
 def _pin_file(tmp_path: Path, digest: object = "sha256:" + "ab" * 32) -> Path:
