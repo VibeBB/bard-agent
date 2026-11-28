@@ -196,4 +196,5 @@ esac
     assert run("[[]]").returncode == 0
     result = run(f'[[{{"tag_name":"v0.1.0"}}],[{{"tag_name":"{TAG}","draft":true}}]]')
     assert result.returncode != 0
-    assert "Cannot confirm there is no existing Release" in result.stdout
+    output = result.stdout + result.stderr
+    assert "Cannot confirm there is no existing Release" in output
