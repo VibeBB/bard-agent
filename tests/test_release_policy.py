@@ -9,10 +9,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from scripts import validate_release_candidate as candidate
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "plugins/bard/skills/bard-render/scripts"))
+
+from scripts import validate_release_candidate as candidate  # noqa: E402
 
 import bard_release_image as installed  # pyright: ignore[reportMissingImports]  # noqa: E402
 
