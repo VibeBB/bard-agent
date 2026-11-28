@@ -193,3 +193,18 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             --title "bard $GITHUB_REF_NAME" dist/*.zip dist/bard-tools-image.json \
             dist/bard-tools-image.bundle.jsonl dist/bard-zips.bundle.jsonl
+      - name: Verify the published image metadata as an installed plugin
+        env:
+          IMAGE: ${{ needs.validate.outputs.image }}
+          RELEASE_SHA: ${{ needs.validate.outputs.sha }}
+        run: |
+          PYTHONPATH=plugins/bard/skills/bard-render/scripts python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          from bard_release_image import IMAGE, resolve
+
+          metadata = resolve(Path("plugins/bard/.plugin/plugin.json"))
+          if f"{IMAGE}@{metadata.digest}" != os.environ["IMAGE"] or metadata.commit != os.environ["RELEASE_SHA"]:
+              raise SystemExit("published image metadata does not match the exact release candidate")
+          PY
