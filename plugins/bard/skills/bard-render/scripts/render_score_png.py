@@ -54,7 +54,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
@@ -95,6 +95,7 @@ class ImagePin(TypedDict):
     image: str | None
     digest: str | None
     attestation: str | None
+    release_verified: NotRequired[bool]
 
 
 @dataclass
@@ -160,12 +161,16 @@ def _docker_pin() -> ImagePin | None:
             "digest": None,
             "attestation": None,
         }
-    if not _development_checkout():
-        if shutil.which("docker") is None:
+    development = _development_checkout()
+    plugin_json = PLUGIN_ROOT / ".plugin/plugin.json"
+    if not development or plugin_json.is_file():
+        if not development and shutil.which("docker") is None:
             raise _docker_missing()
         try:
-            image = bard_release_image.resolve_if_released(
-                PLUGIN_ROOT / ".plugin/plugin.json"
+            image = (
+                bard_release_image.resolve_checkout(plugin_json, DEVELOPMENT_ROOT)
+                if development
+                else bard_release_image.resolve_if_released(plugin_json)
             )
         except bard_release_image.MissingGitHubCLI as exc:
             raise RenderError(str(exc), EXIT_NO_TOOLS) from exc
@@ -179,6 +184,7 @@ def _docker_pin() -> ImagePin | None:
                 "image": bard_release_image.IMAGE,
                 "digest": image.digest,
                 "attestation": None,
+                "release_verified": True,
             }
     if not PIN_PATH.is_file():
         return None
@@ -211,7 +217,7 @@ def _docker_pin() -> ImagePin | None:
 
 
 def _verify_attestation(pin: ImagePin, *, override: bool) -> None:
-    if not override and not _development_checkout():
+    if not override and (pin.get("release_verified") or not _development_checkout()):
         return
     mode = _attestation_mode()
     if mode == "off":

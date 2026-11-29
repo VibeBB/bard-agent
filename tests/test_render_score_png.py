@@ -45,7 +45,7 @@ def score_module() -> Any:
 def test_installed_render_does_not_fall_back_to_development_lock(
     score_module: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    def unavailable(_path: Path) -> None:
+    def unavailable(_path: Path, *, cache: Path | None = None) -> None:
         raise ValueError("invalid metadata")
 
     monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
