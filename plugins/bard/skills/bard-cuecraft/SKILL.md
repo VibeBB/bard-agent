@@ -1,7 +1,7 @@
 ---
 name: bard-cuecraft
 description: Decision tables for original product sound cues (earcons) - startup, shutdown, completion, success, warning, error, notification, confirm, cancel and pairing sounds for piezo buzzers and speakers, their contours, durations, pitch bands and the originality rules. Use before writing a bard_cue_set.
-version: 1.1.0
+version: 1.2.0
 license: BSD-3-Clause
 triggers:
   - earcon
