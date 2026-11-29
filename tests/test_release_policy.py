@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "plugins/bard/skills/bard-render/scripts"))
 from scripts import validate_release_candidate as candidate  # noqa: E402
 
 import bard_release_image as installed  # pyright: ignore[reportMissingImports]  # noqa: E402
+import render_score_png as renderer  # pyright: ignore[reportMissingImports]  # noqa: E402
 
 SHA = "a" * 40
 OLDER = "b" * 40
@@ -177,7 +178,7 @@ def test_detached_tag_checkout_binds_verified_commit(
     release = None
 
     def resolve(
-        path: Path, *, allow_legacy: bool = True
+        path: Path, *, allow_legacy: bool = True, require_cache: bool = False
     ) -> installed.ReleaseImage | None:
         assert path == plugin and not allow_legacy
         return release
@@ -237,6 +238,20 @@ def test_verified_release_cache_reuses_local_bundle_and_root(
     assert installed.resolve_if_released(plugin) == installed.ReleaseImage(DIGEST, SHA)
     if not writable:
         assert "cannot cache verified release metadata" in capsys.readouterr().err
+        installed_root = tmp_path / "installed"
+        metadata = installed_root / ".plugin"
+        metadata.mkdir(parents=True)
+        (metadata / "plugin.json").write_bytes(plugin.read_bytes())
+        monkeypatch.setattr(renderer, "PLUGIN_ROOT", installed_root)
+        monkeypatch.setattr(renderer, "DEVELOPMENT_ROOT", tmp_path)
+        monkeypatch.delenv("BARD_TOOLS_IMAGE", raising=False)
+        assert renderer.main(["--prewarm", "--json"]) != 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["ok"] is False
+        assert (
+            "cannot cache verified release metadata: read-only cache"
+            in result["reason"]
+        )
         return
     offline = True
     assert installed.resolve_if_released(plugin) == installed.ReleaseImage(DIGEST, SHA)

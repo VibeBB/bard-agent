@@ -45,7 +45,9 @@ def score_module() -> Any:
 def test_installed_render_does_not_fall_back_to_development_lock(
     score_module: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    def unavailable(_path: Path, *, cache: Path | None = None) -> None:
+    def unavailable(
+        _path: Path, *, cache: Path | None = None, require_cache: bool = False
+    ) -> None:
         raise ValueError("invalid metadata")
 
     monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)
@@ -83,7 +85,7 @@ def test_installed_render_skips_before_fetching_metadata(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    def unexpected_lookup(_path: Path) -> None:
+    def unexpected_lookup(_path: Path, *, require_cache: bool = False) -> None:
         pytest.fail("resolved release metadata before checking local tools")
 
     monkeypatch.setattr(score_module, "DEVELOPMENT_ROOT", tmp_path)

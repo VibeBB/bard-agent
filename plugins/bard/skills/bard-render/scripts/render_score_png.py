@@ -151,7 +151,7 @@ def _development_checkout() -> bool:
     ).is_file()
 
 
-def _docker_pin() -> ImagePin | None:
+def _docker_pin(*, require_cache: bool = False) -> ImagePin | None:
     """Return the locked image metadata, or an override without lock context."""
     override = os.environ.get(IMAGE_ENV, "").strip()
     if override:
@@ -168,9 +168,13 @@ def _docker_pin() -> ImagePin | None:
             raise _docker_missing()
         try:
             image = (
-                bard_release_image.resolve_checkout(plugin_json, DEVELOPMENT_ROOT)
+                bard_release_image.resolve_checkout(
+                    plugin_json, DEVELOPMENT_ROOT, require_cache=require_cache
+                )
                 if development
-                else bard_release_image.resolve_if_released(plugin_json)
+                else bard_release_image.resolve_if_released(
+                    plugin_json, require_cache=require_cache
+                )
             )
         except bard_release_image.MissingGitHubCLI as exc:
             raise RenderError(str(exc), EXIT_NO_TOOLS) from exc
@@ -427,7 +431,7 @@ def prewarm_tools_image() -> str:
         _attestation_mode()
     except ValueError as exc:
         raise RenderError(str(exc), 2) from exc
-    pin = _docker_pin()
+    pin = _docker_pin(require_cache=True)
     if pin is None:
         raise RenderError(
             f"no pinned bard-tools image ({PIN_PATH} missing or digest unset)",
