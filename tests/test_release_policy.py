@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "plugins/bard/skills/bard-render/scripts"))
 from scripts import validate_release_candidate as candidate  # noqa: E402
 
 import bard_release_image as installed  # pyright: ignore[reportMissingImports]  # noqa: E402
+import render_score_png as renderer  # pyright: ignore[reportMissingImports]  # noqa: E402
 
 SHA = "a" * 40
 OLDER = "b" * 40
@@ -102,9 +103,14 @@ def test_rejects_invalid_release_asset_and_bad_signature(
         installed.resolve(plugin)
 
 
-@pytest.mark.parametrize("tag_requires_metadata", [True, False])
+@pytest.mark.parametrize(
+    "tag_requires_metadata,published", [(True, True), (True, False), (False, True)]
+)
 def test_missing_metadata_uses_lock_only_for_default_branch_or_legacy_tag(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tag_requires_metadata: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tag_requires_metadata: bool,
+    published: bool,
 ) -> None:
     plugin_json = tmp_path / "plugin.json"
     plugin_json.write_text('{"version":"1.2.3"}', encoding="utf-8")
@@ -115,16 +121,159 @@ def test_missing_metadata_uses_lock_only_for_default_branch_or_legacy_tag(
         )
         if tag_requires_metadata and url == f"{marker}/{installed.VERIFIER_PATH}":
             return nullcontext()
+        if (
+            published
+            and url
+            == f"https://api.github.com/repos/{installed.REPOSITORY}/releases/tags/{TAG}"
+        ):
+            return nullcontext()
         raise HTTPError(url, 404, "not found", HTTPMessage(), None)
 
     monkeypatch.setattr(installed, "urlopen", urlopen)
-    if tag_requires_metadata:
+    if tag_requires_metadata and published:
         with pytest.raises(installed.MissingManifest, match=TAG):
             installed.resolve_if_released(plugin_json)
     else:
         assert installed.resolve_if_released(plugin_json) is None
         with pytest.raises(installed.MissingManifest, match=TAG):
             installed.resolve(plugin_json)
+
+
+def test_legacy_lock_fallback_does_not_depend_on_release_api_quota(
+    monkeypatch: pytest.MonkeyPatch, plugin: Path, tmp_path: Path
+) -> None:
+    def urlopen(url: str, *, timeout: int) -> object:
+        if url.startswith("https://api.github.com/"):
+            raise HTTPError(url, 403, "API rate limit exceeded", HTTPMessage(), None)
+        raise HTTPError(url, 404, "Not Found", HTTPMessage(), None)
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(installed, "urlopen", urlopen)
+    assert installed.resolve_if_released(plugin) is None
+    with pytest.raises(HTTPError, match="API rate limit exceeded"):
+        installed.resolve_if_released(plugin, allow_legacy=False)
+
+
+def test_detached_tag_checkout_binds_verified_commit(
+    monkeypatch: pytest.MonkeyPatch, plugin: Path, tmp_path: Path
+) -> None:
+    def git(*args: str) -> str:
+        return subprocess.check_output(
+            ["git", *args], cwd=tmp_path, encoding="utf-8"
+        ).strip()
+
+    git("init", "-q")
+    git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "-qm",
+        "initial",
+        "--allow-empty",
+    )
+    commit = git("rev-parse", "HEAD")
+    git("tag", TAG)
+    release = None
+
+    def resolve(
+        path: Path, *, allow_legacy: bool = True, require_cache: bool = False
+    ) -> installed.ReleaseImage | None:
+        assert path == plugin and not allow_legacy
+        return release
+
+    monkeypatch.setattr(installed, "resolve_if_released", resolve)
+    assert installed.resolve_checkout(plugin, tmp_path) is None
+    git("switch", "--detach", "-q", TAG)
+    assert installed.resolve_checkout(plugin, tmp_path) is None
+    release = installed.ReleaseImage(DIGEST, commit)
+    assert installed.resolve_checkout(plugin, tmp_path) == release
+    release = installed.ReleaseImage(DIGEST, SHA)
+    with pytest.raises(ValueError, match="does not match checkout commit"):
+        installed.resolve_checkout(plugin, tmp_path)
+
+
+@pytest.mark.parametrize("writable", [True, False])
+def test_verified_release_cache_reuses_local_bundle_and_root(
+    monkeypatch: pytest.MonkeyPatch,
+    plugin: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    writable: bool,
+) -> None:
+    manifest = tmp_path / "manifest.json"
+    candidate.write_manifest(manifest, TAG, SHA, IMAGE)
+    offline = False
+
+    def download(tag: str, asset: str) -> bytes:
+        assert not offline and tag == TAG
+        return manifest.read_bytes() if asset == installed.MANIFEST else b"bundle"
+
+    def trusted_root(args: list[str], **_kwargs: object) -> bytes:
+        assert not offline and args[-1] == "trusted-root"
+        return b"trusted root"
+
+    def verify(args: list[str], **_kwargs: object) -> None:
+        assert Path(args[3]).read_bytes() == manifest.read_bytes()
+        assert Path(args[5]).read_bytes() == b"bundle"
+        assert (
+            Path(args[args.index("--custom-trusted-root") + 1]).read_bytes()
+            == b"trusted root"
+        )
+
+    def which(_name: str) -> str:
+        return "/usr/bin/gh"
+
+    def read_only_cache(_cache: Path, *_files: Path) -> None:
+        raise PermissionError("read-only cache")
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(installed, "_download", download)
+    monkeypatch.setattr(installed.shutil, "which", which)
+    monkeypatch.setattr(installed.subprocess, "check_output", trusted_root)
+    monkeypatch.setattr(installed.subprocess, "run", verify)
+    if not writable:
+        monkeypatch.setattr(installed, "_write_cache", read_only_cache)
+    assert installed.resolve_if_released(plugin) == installed.ReleaseImage(DIGEST, SHA)
+    if not writable:
+        assert "cannot cache verified release metadata" in capsys.readouterr().err
+        installed_root = tmp_path / "installed"
+        metadata = installed_root / ".plugin"
+        metadata.mkdir(parents=True)
+        (metadata / "plugin.json").write_bytes(plugin.read_bytes())
+        monkeypatch.setattr(renderer, "PLUGIN_ROOT", installed_root)
+        monkeypatch.setattr(renderer, "DEVELOPMENT_ROOT", tmp_path)
+        monkeypatch.delenv("BARD_TOOLS_IMAGE", raising=False)
+        assert renderer.main(["--prewarm", "--json"]) != 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["ok"] is False
+        assert (
+            "cannot cache verified release metadata: read-only cache"
+            in result["reason"]
+        )
+        return
+    offline = True
+    assert installed.resolve_if_released(plugin) == installed.ReleaseImage(DIGEST, SHA)
+
+
+def test_manifest_rejects_extra_keys(
+    monkeypatch: pytest.MonkeyPatch, plugin: Path
+) -> None:
+    def download(_tag: str, _asset: str) -> bytes:
+        return json.dumps(
+            {
+                "tag": TAG,
+                "image": installed.IMAGE,
+                "digest": DIGEST,
+                "commit": SHA,
+                "extra": 1,
+            }
+        ).encode()
+
+    monkeypatch.setattr(installed, "_download", download)
+    with pytest.raises(ValueError, match="invalid .* release image metadata"):
+        installed.resolve(plugin)
 
 
 def test_candidate_falls_back_only_to_unchanged_attested_inputs(
@@ -161,6 +310,11 @@ def test_candidate_inputs_match_both_publisher_filters() -> None:
     for paths in filters:
         assert set(re.findall(r'- "([^"]+)"', paths)) == inputs
     assert ".trivyignore" in inputs
+    assert {
+        "docker/**",
+        "scripts/measure_image_tools.py",
+        "scripts/package_level_sbom.py",
+    } <= inputs
 
 
 def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
@@ -191,9 +345,19 @@ def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
         "Verify the published image metadata as an installed plugin", 1
     )[1]
     assert "unset GH_TOKEN GITHUB_TOKEN" in post_publish
-    assert "github.token" not in post_publish
+    assert "github.token" not in post_publish.split("Promote latest only", 1)[0]
     assert publish.index("--publish-check") < publish.index("imagetools create")
     assert publish.index("gh release create") < publish.index("metadata = resolve(")
+    assert publish.index('gh attestation verify "$zip"') < publish.index(
+        "gh release create"
+    )
+    publication, promotion = publish.split("\n  promote_latest:", 1)
+    assert ":latest" not in publication
+    assert "needs: [validate, publish]" in promotion
+    assert "environment: production" in promotion
+    assert "gh release create" not in promotion
+    assert promotion.index("metadata = resolve(") < promotion.index("releases/latest")
+    assert promotion.index("releases/latest") < promotion.index("imagetools create")
 
 
 def test_production_policy_refuses_draft_on_later_api_page(tmp_path: Path) -> None:
@@ -215,7 +379,9 @@ def test_production_policy_refuses_draft_on_later_api_page(tmp_path: Path) -> No
     git("commit", "--allow-empty", "-qm", "release test")
     sha = git("rev-parse", "HEAD")
     git("update-ref", "refs/remotes/origin/main", sha)
-    git("update-ref", f"refs/tags/{TAG}", sha)
+    git("tag", "-a", TAG, "-m", "test annotated tag")
+    git("clone", "-q", "--bare", ".", "remote.git")
+    git("remote", "add", "origin", str(tmp_path / "remote.git"))
     event = tmp_path / "event.json"
     event.write_text('{"deleted":false}', encoding="utf-8")
     gh = tmp_path / "gh"
@@ -269,3 +435,12 @@ esac
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert "Cannot confirm there is no existing Release" in output
+
+    git("commit", "--allow-empty", "-qm", "different commit")
+    moved_sha = git("rev-parse", "HEAD")
+    git("--git-dir=remote.git", "fetch", "-q", str(tmp_path), moved_sha)
+    git("--git-dir=remote.git", "update-ref", f"refs/tags/{TAG}", moved_sha)
+    git("switch", "--detach", "-q", sha)
+    result = run("[[]]")
+    assert result.returncode != 0
+    assert "Remote tag and checkout must resolve to the same commit" in result.stderr

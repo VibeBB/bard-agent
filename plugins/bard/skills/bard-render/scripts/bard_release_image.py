@@ -6,7 +6,9 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import NamedTuple
 from urllib.error import HTTPError
@@ -18,6 +20,7 @@ RELEASE_WORKFLOW = f"{REPOSITORY}/.github/workflows/release.yml"
 MANIFEST = "bard-tools-image.json"
 BUNDLE = "bard-tools-image.bundle.jsonl"
 VERIFIER_PATH = "plugins/bard/skills/bard-render/scripts/bard_release_image.py"
+TRUSTED_ROOT = "trusted-root.jsonl"
 VERSION_RE = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
@@ -50,7 +53,12 @@ def _download(tag: str, asset: str) -> bytes:
 
 def _manifest(data: bytes, tag: str) -> ReleaseImage:
     entry: object = json.loads(data)
-    if not isinstance(entry, dict):
+    if not isinstance(entry, dict) or set(entry) != {
+        "tag",
+        "image",
+        "digest",
+        "commit",
+    }:
         raise ValueError("invalid Bard release image metadata")
     digest: object = entry.get("digest")  # pyright: ignore[reportUnknownMemberType]
     commit: object = entry.get("commit")  # pyright: ignore[reportUnknownMemberType]
@@ -76,7 +84,9 @@ def _release_tag(plugin_json: Path) -> str:
     return f"v{version}"
 
 
-def resolve(plugin_json: Path) -> ReleaseImage:
+def resolve(
+    plugin_json: Path, *, cache: Path | None = None, require_cache: bool = False
+) -> ReleaseImage:
     tag = _release_tag(plugin_json)
     try:
         data = _download(tag, MANIFEST)
@@ -89,10 +99,80 @@ def resolve(plugin_json: Path) -> ReleaseImage:
         manifest.write_bytes(data)
         bundle = Path(tmp) / BUNDLE
         bundle.write_bytes(_download(tag, BUNDLE))
-        return verify_local(plugin_json, manifest, bundle)
+        if cache is None:
+            return verify_local(plugin_json, manifest, bundle)
+        gh = shutil.which("gh")
+        if gh is None:
+            raise MissingGitHubCLI(
+                "GitHub CLI (gh) is required to verify Bard release metadata"
+            )
+        root = Path(tmp) / TRUSTED_ROOT
+        root.write_bytes(
+            subprocess.check_output([gh, "attestation", "trusted-root"], timeout=120)
+        )
+        release = verify_local(plugin_json, manifest, bundle, trusted_root=root)
+        try:
+            _write_cache(cache, manifest, bundle, root)
+        except OSError as exc:
+            if require_cache:
+                raise OSError(f"cannot cache verified release metadata: {exc}") from exc
+            print(
+                f"warning: cannot cache verified release metadata: {exc}",
+                file=sys.stderr,
+            )
+        return release
 
 
-def verify_local(plugin_json: Path, manifest: Path, bundle: Path) -> ReleaseImage:
+def _cache_path(tag: str) -> Path:
+    return (
+        Path.home()
+        / ".cache"
+        / "vibebb"
+        / "verified-releases"
+        / REPOSITORY
+        / f"{tag}.zip"
+    )
+
+
+def _write_cache(cache: Path, *files: Path) -> None:
+    cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=cache.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            with zipfile.ZipFile(stream, "w") as archive:
+                for path in files:
+                    archive.write(path, path.name)
+            stream.close()
+            temporary.replace(cache)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def _resolve_cached(plugin_json: Path, cache: Path) -> ReleaseImage | None:
+    try:
+        archive = zipfile.ZipFile(cache)
+    except FileNotFoundError:
+        return None
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"invalid verified release cache: {cache}") from exc
+    with archive, tempfile.TemporaryDirectory(prefix="verified-release-") as tmp:
+        paths = [Path(tmp) / name for name in (MANIFEST, BUNDLE, TRUSTED_ROOT)]
+        try:
+            for path in paths:
+                with archive.open(path.name) as stream:
+                    data = stream.read(MAX_ASSET_BYTES + 1)
+                if not data or len(data) > MAX_ASSET_BYTES:
+                    raise ValueError(f"invalid cached asset size: {path.name}")
+                path.write_bytes(data)
+        except (zipfile.BadZipFile, KeyError) as exc:
+            raise ValueError(f"invalid verified release cache: {cache}") from exc
+        manifest, bundle, root = paths
+        return verify_local(plugin_json, manifest, bundle, trusted_root=root)
+
+
+def verify_local(
+    plugin_json: Path, manifest: Path, bundle: Path, *, trusted_root: Path | None = None
+) -> ReleaseImage:
     tag = _release_tag(plugin_json)
     with manifest.open("rb") as stream:
         data = stream.read(MAX_ASSET_BYTES + 1)
@@ -126,6 +206,11 @@ def verify_local(plugin_json: Path, manifest: Path, bundle: Path) -> ReleaseImag
                 "--signer-digest",
                 image.commit,
                 "--deny-self-hosted-runners",
+                *(
+                    ["--custom-trusted-root", str(trusted_root)]
+                    if trusted_root is not None
+                    else []
+                ),
             ],
             check=True,
             capture_output=True,
@@ -141,9 +226,15 @@ def verify_local(plugin_json: Path, manifest: Path, bundle: Path) -> ReleaseImag
     return image
 
 
-def resolve_if_released(plugin_json: Path) -> ReleaseImage | None:
+def resolve_if_released(
+    plugin_json: Path, *, allow_legacy: bool = True, require_cache: bool = False
+) -> ReleaseImage | None:
+    cache = _cache_path(_release_tag(plugin_json))
+    cached = _resolve_cached(plugin_json, cache)
+    if cached is not None:
+        return cached
     try:
-        return resolve(plugin_json)
+        return resolve(plugin_json, cache=cache, require_cache=require_cache)
     except MissingManifest as missing:
         tag = missing.tag
         try:
@@ -153,12 +244,62 @@ def resolve_if_released(plugin_json: Path) -> ReleaseImage | None:
                 raise
         else:
             raise missing
-        url = f"https://raw.githubusercontent.com/{REPOSITORY}/refs/tags/{tag}/{VERIFIER_PATH}"
+        if allow_legacy:
+            url = f"https://raw.githubusercontent.com/{REPOSITORY}/refs/tags/{tag}/{VERIFIER_PATH}"
+            try:
+                with urlopen(url, timeout=30):
+                    pass
+            except HTTPError as exc:
+                if exc.code == 404:
+                    return None
+                raise
+        release_url = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{tag}"
         try:
-            with urlopen(url, timeout=30):
+            with urlopen(release_url, timeout=30):
                 pass
         except HTTPError as exc:
             if exc.code == 404:
                 return None
             raise
         raise missing
+
+
+def resolve_checkout(
+    plugin_json: Path, root: Path, *, require_cache: bool = False
+) -> ReleaseImage | None:
+    git = shutil.which("git")
+    if git is None:
+        return None
+    branch = subprocess.run(
+        [git, "symbolic-ref", "--quiet", "HEAD"],
+        cwd=root,
+        capture_output=True,
+        timeout=15,
+    )
+    if branch.returncode != 1:
+        return None
+    tag = _release_tag(plugin_json)
+    match = subprocess.run(
+        [git, "describe", "--tags", "--exact-match", "--match", tag, "HEAD"],
+        cwd=root,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=15,
+    )
+    if match.returncode != 0 or match.stdout.strip() != tag:
+        return None
+    release = resolve_if_released(
+        plugin_json, allow_legacy=False, require_cache=require_cache
+    )
+    if release is not None:
+        commit = subprocess.check_output(
+            [git, "rev-parse", "--verify", "HEAD"],
+            cwd=root,
+            encoding="utf-8",
+            timeout=15,
+        ).strip()
+        if release.commit != commit:
+            raise ValueError(
+                f"signed release image for {tag} does not match checkout commit"
+            )
+    return release
