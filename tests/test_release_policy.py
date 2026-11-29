@@ -282,6 +282,11 @@ def test_candidate_inputs_match_both_publisher_filters() -> None:
     for paths in filters:
         assert set(re.findall(r'- "([^"]+)"', paths)) == inputs
     assert ".trivyignore" in inputs
+    assert {
+        "docker/**",
+        "scripts/measure_image_tools.py",
+        "scripts/package_level_sbom.py",
+    } <= inputs
 
 
 def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
@@ -312,9 +317,19 @@ def test_candidate_attestation_is_after_gates_and_release_is_tag_only() -> None:
         "Verify the published image metadata as an installed plugin", 1
     )[1]
     assert "unset GH_TOKEN GITHUB_TOKEN" in post_publish
-    assert "github.token" not in post_publish
+    assert "github.token" not in post_publish.split("Promote latest only", 1)[0]
     assert publish.index("--publish-check") < publish.index("imagetools create")
     assert publish.index("gh release create") < publish.index("metadata = resolve(")
+    assert publish.index('gh attestation verify "$zip"') < publish.index(
+        "gh release create"
+    )
+    publication, promotion = publish.split("\n  promote_latest:", 1)
+    assert ":latest" not in publication
+    assert "needs: [validate, publish]" in promotion
+    assert "environment: production" in promotion
+    assert "gh release create" not in promotion
+    assert promotion.index("metadata = resolve(") < promotion.index("releases/latest")
+    assert promotion.index("releases/latest") < promotion.index("imagetools create")
 
 
 def test_production_policy_refuses_draft_on_later_api_page(tmp_path: Path) -> None:
@@ -336,7 +351,9 @@ def test_production_policy_refuses_draft_on_later_api_page(tmp_path: Path) -> No
     git("commit", "--allow-empty", "-qm", "release test")
     sha = git("rev-parse", "HEAD")
     git("update-ref", "refs/remotes/origin/main", sha)
-    git("update-ref", f"refs/tags/{TAG}", sha)
+    git("tag", "-a", TAG, "-m", "test annotated tag")
+    git("clone", "-q", "--bare", ".", "remote.git")
+    git("remote", "add", "origin", str(tmp_path / "remote.git"))
     event = tmp_path / "event.json"
     event.write_text('{"deleted":false}', encoding="utf-8")
     gh = tmp_path / "gh"
@@ -390,3 +407,12 @@ esac
     assert result.returncode != 0
     output = result.stdout + result.stderr
     assert "Cannot confirm there is no existing Release" in output
+
+    git("commit", "--allow-empty", "-qm", "different commit")
+    moved_sha = git("rev-parse", "HEAD")
+    git("--git-dir=remote.git", "fetch", "-q", str(tmp_path), moved_sha)
+    git("--git-dir=remote.git", "update-ref", f"refs/tags/{TAG}", moved_sha)
+    git("switch", "--detach", "-q", sha)
+    result = run("[[]]")
+    assert result.returncode != 0
+    assert "Remote tag and checkout must resolve to the same commit" in result.stderr
