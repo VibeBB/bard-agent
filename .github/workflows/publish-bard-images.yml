@@ -162,7 +162,6 @@ jobs:
               # share the DB with other legs and corrupt db/metadata.json
               # on concurrent writes.
               cache-dir: ${{ runner.temp }}/trivy-tools-json
-              version: v0.76.2
               scanners: vuln,secret,misconfig,license
               ignore-unfixed: false
               exit-code: '0'
@@ -213,6 +212,7 @@ jobs:
         with:
           # The job pre-warms this cache; restoring the date-keyed cache over it fails.
           cache: false
+          skip-setup-trivy: true
           scan-type: image
           # Scan the immutable sha tag — the same manifest the pushed
           # digest addresses on a real run, and the local image under
@@ -225,7 +225,6 @@ jobs:
           # cwd, which races the same way. TRIVY_CACHE_DIR env does NOT
           # override the action's cache-dir input.
           cache-dir: ${{ runner.temp }}/trivy-cache
-          version: v0.76.2
           scanners: vuln,secret,misconfig
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -233,7 +232,6 @@ jobs:
           format: sarif
           output: trivy-image.sarif
           limit-severities-for-sarif: true
-          skip-setup-trivy: true
       - name: Upload Trivy JSON report
         if: always() && hashFiles('trivy-image.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
