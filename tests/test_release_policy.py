@@ -193,8 +193,13 @@ def test_detached_tag_checkout_binds_verified_commit(
         installed.resolve_checkout(plugin, tmp_path)
 
 
+@pytest.mark.parametrize("writable", [True, False])
 def test_verified_release_cache_reuses_local_bundle_and_root(
-    monkeypatch: pytest.MonkeyPatch, plugin: Path, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    plugin: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    writable: bool,
 ) -> None:
     manifest = tmp_path / "manifest.json"
     candidate.write_manifest(manifest, TAG, SHA, IMAGE)
@@ -219,12 +224,20 @@ def test_verified_release_cache_reuses_local_bundle_and_root(
     def which(_name: str) -> str:
         return "/usr/bin/gh"
 
+    def read_only_cache(_cache: Path, *_files: Path) -> None:
+        raise PermissionError("read-only cache")
+
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(installed, "_download", download)
     monkeypatch.setattr(installed.shutil, "which", which)
     monkeypatch.setattr(installed.subprocess, "check_output", trusted_root)
     monkeypatch.setattr(installed.subprocess, "run", verify)
+    if not writable:
+        monkeypatch.setattr(installed, "_write_cache", read_only_cache)
     assert installed.resolve_if_released(plugin) == installed.ReleaseImage(DIGEST, SHA)
+    if not writable:
+        assert "cannot cache verified release metadata" in capsys.readouterr().err
+        return
     offline = True
     assert installed.resolve_if_released(plugin) == installed.ReleaseImage(DIGEST, SHA)
 
