@@ -440,6 +440,8 @@ def test_off_does_not_look_up_gh(
         "PIN_PATH",
         _pin_file(tmp_path),
     )
+    pin = score_module._docker_pin()
+    assert pin is not None
     monkeypatch.setattr(
         score_module.shutil,
         "which",
@@ -450,8 +452,6 @@ def test_off_does_not_look_up_gh(
         "run",
         _unexpected_subprocess,
     )
-    pin = score_module._docker_pin()
-    assert pin is not None
     score_module._verify_attestation(pin, override=False)
 
 
