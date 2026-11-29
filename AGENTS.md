@@ -147,9 +147,10 @@ input and confirm that the broken proposal is rejected.
 - `.github/workflows/release.yml` runs on human-created stable version tags.
   It resolves a gated image for the tagged commit or an ancestor with
   unchanged image and gate inputs, verifies the remote plugin install, and
-  renders samples with that digest. Only the approved `production` job may
-  promote the digest or create a Release for the existing tag. It signs the
-  versioned image metadata and ZIPs before publishing them together.
+  renders samples with that digest. The approved `production` publish job
+  signs the image metadata and ZIPs before publishing the versioned image
+  and Release. A separate protected job re-verifies the Release before
+  promoting `:latest`.
 - `.github/workflows/publish-bard-images.yml` builds SHA-tagged candidates.
   It attaches build provenance only after the digest passes the smoke,
   measurement, Trivy and SBOM gates. It never promotes stable image tags

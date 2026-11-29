@@ -16,6 +16,9 @@ the smoke output.
 
 ## Release process
 
+Configure `production` with required reviewers, administrator bypass disabled,
+and exactly one deployment policy: the `v*` tag pattern.
+
 Distribution uses unsigned, maintainer-created stable version tags.
 
 1. Check that the intended tag is unused:
@@ -31,7 +34,7 @@ Distribution uses unsigned, maintainer-created stable version tags.
    using that exact digest must pass.
 4. Approve the deployment in `production`. The publish job rechecks the
    policy, candidate and absence of any Release (including drafts), then
-   promotes the same digest and creates a Release without creating a tag.
+   publishes the versioned image and Release without creating a Git tag.
 5. The Release contains both ZIPs, their provenance bundle, and the signed
    `bard-tools-image.json` with `bard-tools-image.bundle.jsonl`. Existing
    Releases are never modified by the workflow. A failed run without a
@@ -244,21 +247,28 @@ Runtime policy surfaces that the plugin declares but the host executes:
 
 A tag installation still uses `github:VibeBB/bard-agent`. When a render is
 requested, the plugin reads its installed version and downloads the image
-manifest and signature bundle from that exact Release. A recent GitHub CLI
-(`gh`) and network access are required on the render host; GitHub login is
-not required for bundle verification. The verifier checks the repository,
-release workflow, tag and commit before Docker uses the digest.
+manifest and signature bundle from that exact Release. Run
+`render_score_png.py --prewarm` online with a GitHub CLI that supports
+`gh attestation trusted-root` and `gh attestation verify --custom-trusted-root`.
+GitHub login is not required. Once the pinned image and verified metadata
+are cached locally, the renderer can reverify the metadata and run offline.
+The verifier checks the repository, release workflow, tag and commit before
+Docker uses the digest.
 
-Default-branch installs and legacy releases can use the checked-in lock
-only when GitHub returns 404 for both release assets and the verifier does
-not exist at that version tag. A tag containing the verifier requires both
-assets, even before publication. A partial upload, malformed metadata,
-failed signature, or network error stops execution rather than falling
-back. Neither path resolves a mutable `:latest` tag.
+Default-branch installs and exact detached version checkouts can use the
+checked-in lock while no public Release exists. Installed copies also retain
+lock fallback for legacy versions that predate the verifier. Published versions
+with a verifier require both assets; partial or invalid metadata fails closed.
+In an exact detached version checkout, the signed commit must also match HEAD.
+Neither path resolves a mutable `:latest` tag.
 
-If the post-publish check fails, do not rerun the write job: it refuses to
-modify the existing Release. With a recent `gh` and a local checkout of the
-published tag, rerun the same verifier without changing GitHub or GHCR:
+After publication, the separate protected promotion job verifies the published
+metadata and moves `:latest` only if this tag is still GitHub's latest Release.
+If verification or promotion fails, rerun the failed job and approve its
+`production` deployment if prompted. Do not rerun successful publication:
+it refuses to modify the existing Release. With a recent `gh` and a local
+checkout of the published tag, you can also run the same verifier without
+changing GitHub or GHCR:
 
 ```bash
 PYTHONPATH=plugins/bard/skills/bard-render/scripts python3 - <<'PY'
