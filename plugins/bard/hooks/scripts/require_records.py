@@ -331,20 +331,28 @@ def _create_marker(
     return marker
 
 
-def _claim_vrp_context_once(root: Path, payload: dict[str, Any]) -> bool:
+def _claim_vrp_context_once(root: Path, payload: dict[str, Any], plugin: str) -> bool:
     session_id = payload.get("session_id")
     if not session_id:
         return False
     key = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:24]
     claim_dir = root / "observations" / ".vrp-context"
-    claim_dir.mkdir(parents=True, exist_ok=True)
     claim_file = claim_dir / f"{key}.claim"
     try:
+        claim_dir.mkdir(parents=True, exist_ok=True)
         fd = os.open(claim_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        try:
+            os.write(fd, plugin.encode("utf-8"))
+        finally:
+            os.close(fd)
+        return True
     except FileExistsError:
-        return False
-    os.close(fd)
-    return True
+        try:
+            return claim_file.read_text(encoding="utf-8").strip() == plugin
+        except OSError:
+            return True
+    except OSError:
+        return True
 
 
 def session_start(
@@ -360,9 +368,10 @@ def session_start(
         _create_marker(
             marker, payload, "session_start" if include_recall else "record-context"
         )
-    briefing = recall(root, str(policy["plugin"])) if include_recall else ""
+    plugin = str(policy["plugin"])
+    briefing = recall(root, plugin) if include_recall else ""
     if payload.get("session_id") and (
-        not include_recall or _claim_vrp_context_once(root, payload)
+        not include_recall or _claim_vrp_context_once(root, payload, plugin)
     ):
         identity = json.dumps(payload["session_id"], ensure_ascii=False)
         briefing = (
