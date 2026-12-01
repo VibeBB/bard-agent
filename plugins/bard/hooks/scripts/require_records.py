@@ -331,6 +331,22 @@ def _create_marker(
     return marker
 
 
+def _claim_vrp_context_once(root: Path, payload: dict[str, Any]) -> bool:
+    session_id = payload.get("session_id")
+    if not session_id:
+        return False
+    key = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:24]
+    claim_dir = root / "observations" / ".vrp-context"
+    claim_dir.mkdir(parents=True, exist_ok=True)
+    claim_file = claim_dir / f"{key}.claim"
+    try:
+        fd = os.open(claim_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        return False
+    os.close(fd)
+    return True
+
+
 def session_start(
     payload: dict[str, Any],
     policy: dict[str, Any],
@@ -345,7 +361,9 @@ def session_start(
             marker, payload, "session_start" if include_recall else "record-context"
         )
     briefing = recall(root, str(policy["plugin"])) if include_recall else ""
-    if payload.get("session_id"):
+    if payload.get("session_id") and (
+        not include_recall or _claim_vrp_context_once(root, payload)
+    ):
         identity = json.dumps(payload["session_id"], ensure_ascii=False)
         briefing = (
             f"VRP record context: pass session_id={identity} "
@@ -620,8 +638,7 @@ def problems_for(
         uncovered = [rel for rel in changed if not any(covers(p, rel) for p in fresh)]
         for relative in uncovered:
             problems.append(
-                f"artifact {relative} changed this session "
-                "but no fresh stage_impression covers it"
+                f"artifact {relative} changed this session but no fresh stage_impression covers it"
             )
         if not session["decision"]:
             problems.append(
