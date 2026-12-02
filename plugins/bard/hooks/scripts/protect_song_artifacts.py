@@ -19,9 +19,11 @@ operators (redirects, tee, cp/mv destinations, dd, sed -i, rm, mkdir, chmod,
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import sys
+from pathlib import Path
 from typing import Any, cast
 
 ARTIFACT_NAMES = (
@@ -33,14 +35,13 @@ ARTIFACT_NAMES = (
     "song.lint.json",
     "song.contour.svg",
     "song.contour.png",
-    "score.png",
     "cues.json",
     "cues.md",
     "cues.provenance.json",
     "cues.timeline.svg",
     "cues.timeline.png",
-    # VibeBB Record Protocol logs are append-only through the validated
-    # writers; records-status.json is the Stop hook's verdict file.
+)
+RECORD_NAMES = (
     "decisions.jsonl",
     "impressions.jsonl",
     "vision-reviews.jsonl",
@@ -53,14 +54,19 @@ ARTIFACT_NAMES = (
     "records-status.json",
 )
 CUE_ARTIFACT_RE = re.compile(r"^cue-[a-z][a-z0-9_]{0,31}\.(?:mid|mml)$")
-# SLP v2 liaison responses are written only by `bard_cli.py ux-respond`.
-UX_RESPONSE_RE = re.compile(r"^[^/]*\.ux-response\.json$")
+UX_RESPONSE_SUFFIX = ".ux-response.json"
 # Song deliveries are written only by `bard_cli.py record song-delivery`.
 SONG_DELIVERY_RE = re.compile(r"^[^/]*\.bard-song\.json$")
 WRITE_TOOLS = {"file_editor", "apply_patch"}
 VIEW_ACTIONS = {"view", "read", "undo_edit"}
 WRITE_ACTIONS = {"create", "str_replace", "insert", "edit", "write"}
 PATH_KEYS = ("path", "file_path", "paths", "target_file", "old_path", "new_path")
+PATCH_PREFIXES = (
+    "*** Update File:",
+    "*** Add File:",
+    "*** Delete File:",
+    "*** Move to:",
+)
 COMMAND_SEPARATORS = {"|", "||", "&&", "&", ";", "(", ")"}
 WRAPPER_COMMANDS = {
     "sudo",
@@ -105,13 +111,55 @@ def _path_values(tool_input: dict[str, Any]) -> list[str]:
     return values
 
 
-def _is_protected(value: str) -> bool:
-    normalized = value.replace("\\", "/").lower()
-    base = normalized.rsplit("/", 1)[-1]
+def _patch_paths(tool_input: dict[str, Any]) -> list[str]:
+    patch = tool_input.get("patch")
+    if not isinstance(patch, str):
+        return []
+    return [
+        line[len(prefix) :].strip()
+        for line in patch.splitlines()
+        for prefix in PATCH_PREFIXES
+        if line.startswith(prefix)
+    ]
+
+
+def _workspace(payload: dict[str, Any]) -> Path:
+    return Path(
+        payload.get("working_dir") or os.environ.get("OPENHANDS_PROJECT_DIR") or "."
+    )
+
+
+def _is_bard_response(path: Path, root: Path) -> bool:
+    stem = path.name.removesuffix(UX_RESPONSE_SUFFIX)
+    request = path.with_name(f"{stem}.ux-request.json")
+    for candidate, field in ((request, "target_agent"), (path, "responder")):
+        try:
+            candidate = (root / candidate).resolve()
+            candidate.relative_to(root.resolve())
+            envelope = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(envelope, dict) and isinstance(envelope.get(field), str):
+            return envelope[field] == "bard"
+    return False
+
+
+def _is_protected(value: str, root: Path, workspace: Path | None = None) -> bool:
+    path = Path(value.replace("\\", "/"))
+    path = Path(os.path.normpath(root / path))
+    parts = tuple(part.lower() for part in path.parts)
+    base = path.name.lower()
+    if not base:
+        return False
     return (
         base in ARTIFACT_NAMES
+        or (base == "score.png" and "songs" in parts[:-1])
         or CUE_ARTIFACT_RE.match(base) is not None
-        or UX_RESPONSE_RE.match(base) is not None
+        or (base in RECORD_NAMES and parts[-3:-1] == ("observations", "bard"))
+        or (
+            base.endswith(UX_RESPONSE_SUFFIX)
+            and _is_bard_response(path, workspace or root)
+        )
         or SONG_DELIVERY_RE.match(base) is not None
     )
 
@@ -124,9 +172,13 @@ def _is_artifact_write(payload: dict[str, Any]) -> bool:
     if not isinstance(tool_input, dict):
         return False
     tool_input = cast(dict[str, Any], tool_input)
+    root = _workspace(payload)
     if tool_name == "apply_patch":
-        return any(_is_protected(value) for value in _strings(tool_input))
-    if not any(_is_protected(value) for value in _path_values(tool_input)):
+        return any(
+            _is_protected(value, root)
+            for value in _path_values(tool_input) + _patch_paths(tool_input)
+        )
+    if not any(_is_protected(value, root) for value in _path_values(tool_input)):
         return False
     action = tool_input.get("command") or tool_input.get("action")
     if isinstance(action, str):
@@ -147,7 +199,14 @@ def _command_name(token: str) -> str:
     return token.rsplit("/", 1)[-1]
 
 
-def _terminal_write_target(command: str) -> str | None:
+def _terminal_write_target(command: str, root: Path) -> str | None:
+    workspace = Path(os.environ.get("OPENHANDS_PROJECT_DIR") or root).resolve()
+    root = root.resolve()
+    next_root = root
+
+    def protected(value: str) -> bool:
+        return _is_protected(value, root, workspace)
+
     try:
         tokens = shlex.split(command, posix=True)
     except ValueError:
@@ -156,21 +215,32 @@ def _terminal_write_target(command: str) -> str | None:
     while i < len(tokens):
         token = tokens[i]
         if token in COMMAND_SEPARATORS:
+            root = next_root
             i += 1
             continue
         if token in {">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"}:
-            if i + 1 < len(tokens) and _is_protected(tokens[i + 1]):
+            if i + 1 < len(tokens) and protected(tokens[i + 1]):
                 return tokens[i + 1]
             i += 2
             continue
         redirect = re.match(r"^(\d*|&)>(>?)([^&].*)?$", token)
         if redirect is not None:
             target = redirect.group(3) or (tokens[i + 1] if i + 1 < len(tokens) else "")
-            if _is_protected(target):
+            if protected(target):
                 return target
             i += 2 if not redirect.group(3) else 1
             continue
         name = _command_name(token)
+        if (
+            name == "cd"
+            and i + 1 < len(tokens)
+            and not tokens[i + 1].startswith("-")
+            and tokens[i + 1] not in COMMAND_SEPARATORS
+            and not re.match(r"^(\d*|&)[<>]", tokens[i + 1])
+        ):
+            next_root = Path(os.path.normpath(root / tokens[i + 1]))
+            i += 2
+            continue
         if name in WRAPPER_COMMANDS:
             i += 1
             while (
@@ -181,7 +251,7 @@ def _terminal_write_target(command: str) -> str | None:
         if name == "dd":
             j = i + 1
             while j < len(tokens) and tokens[j] not in COMMAND_SEPARATORS:
-                if tokens[j].startswith("of=") and _is_protected(tokens[j][3:]):
+                if tokens[j].startswith("of=") and protected(tokens[j][3:]):
                     return tokens[j][3:]
                 j += 1
             i = j
@@ -198,7 +268,7 @@ def _terminal_write_target(command: str) -> str | None:
                 j += 1
             if in_place:
                 for operand in _operands(args):
-                    if _is_protected(operand):
+                    if protected(operand):
                         return operand
             i = j
             continue
@@ -212,7 +282,7 @@ def _terminal_write_target(command: str) -> str | None:
             if name in LAST_OPERAND_WRITES:
                 operands = operands[-1:] if operands else []
             for operand in operands:
-                if _is_protected(operand):
+                if protected(operand):
                     return operand
             i = j
             continue
@@ -229,7 +299,7 @@ def _is_terminal_write(payload: dict[str, Any]) -> str | None:
     command = tool_input.get("command")
     if not isinstance(command, str):
         return None
-    return _terminal_write_target(command)
+    return _terminal_write_target(command, _workspace(payload))
 
 
 def main() -> int:
