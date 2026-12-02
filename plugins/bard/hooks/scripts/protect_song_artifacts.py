@@ -125,7 +125,7 @@ def _patch_paths(tool_input: dict[str, Any]) -> list[str]:
 
 def _workspace(payload: dict[str, Any]) -> Path:
     return Path(
-        os.environ.get("OPENHANDS_PROJECT_DIR") or payload.get("working_dir") or "."
+        payload.get("working_dir") or os.environ.get("OPENHANDS_PROJECT_DIR") or "."
     )
 
 
@@ -146,7 +146,7 @@ def _is_bard_response(path: Path, root: Path) -> bool:
 
 def _is_protected(value: str, root: Path) -> bool:
     path = Path(value.replace("\\", "/"))
-    parts = tuple(part.lower() for part in path.parts)
+    parts = tuple(part.lower() for part in Path(os.path.normpath(root / path)).parts)
     base = path.name.lower()
     if not base:
         return False
@@ -219,6 +219,14 @@ def _terminal_write_target(command: str, root: Path) -> str | None:
             i += 2 if not redirect.group(3) else 1
             continue
         name = _command_name(token)
+        if (
+            name == "cd"
+            and i + 1 < len(tokens)
+            and tokens[i + 1] not in COMMAND_SEPARATORS
+        ):
+            root = Path(os.path.normpath(root / tokens[i + 1]))
+            i += 2
+            continue
         if name in WRAPPER_COMMANDS:
             i += 1
             while (

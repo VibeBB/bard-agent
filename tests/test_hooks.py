@@ -537,6 +537,32 @@ def test_protect_hook_covers_records_and_projections(path: str, tmp_path: Path) 
     assert module._is_artifact_write(payload) is True
 
 
+def test_bard_guard_resolves_relative_terminal_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
+    guard = PLUGIN_ROOT / "hooks" / "scripts" / "protect_song_artifacts.py"
+    for working_dir, command, expected in (
+        (tmp_path / "observations/bard", "echo test > decisions.jsonl", 2),
+        (tmp_path, "cd songs/demo && touch score.png", 2),
+        (tmp_path / "observations/wire", "echo test > decisions.jsonl", 0),
+    ):
+        result = subprocess.run(
+            [sys.executable, str(guard)],
+            input=json.dumps(
+                {
+                    "working_dir": str(working_dir),
+                    "tool_name": "terminal",
+                    "tool_input": {"command": command},
+                }
+            ),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode == expected, result.stderr
+
+
 def test_bard_guard_leaves_sister_responses_and_records_to_their_owners(
     tmp_path: Path,
 ) -> None:
