@@ -144,9 +144,10 @@ def _is_bard_response(path: Path, root: Path) -> bool:
     return False
 
 
-def _is_protected(value: str, root: Path) -> bool:
+def _is_protected(value: str, root: Path, workspace: Path | None = None) -> bool:
     path = Path(value.replace("\\", "/"))
-    parts = tuple(part.lower() for part in Path(os.path.normpath(root / path)).parts)
+    path = Path(os.path.normpath(root / path))
+    parts = tuple(part.lower() for part in path.parts)
     base = path.name.lower()
     if not base:
         return False
@@ -155,7 +156,10 @@ def _is_protected(value: str, root: Path) -> bool:
         or (base == "score.png" and "songs" in parts[:-1])
         or CUE_ARTIFACT_RE.match(base) is not None
         or (base in RECORD_NAMES and parts[-3:-1] == ("observations", "bard"))
-        or (base.endswith(UX_RESPONSE_SUFFIX) and _is_bard_response(path, root))
+        or (
+            base.endswith(UX_RESPONSE_SUFFIX)
+            and _is_bard_response(path, workspace or root)
+        )
         or SONG_DELIVERY_RE.match(base) is not None
     )
 
@@ -196,6 +200,13 @@ def _command_name(token: str) -> str:
 
 
 def _terminal_write_target(command: str, root: Path) -> str | None:
+    workspace = Path(os.environ.get("OPENHANDS_PROJECT_DIR") or root).resolve()
+    root = root.resolve()
+    next_root = root
+
+    def protected(value: str) -> bool:
+        return _is_protected(value, root, workspace)
+
     try:
         tokens = shlex.split(command, posix=True)
     except ValueError:
@@ -204,17 +215,18 @@ def _terminal_write_target(command: str, root: Path) -> str | None:
     while i < len(tokens):
         token = tokens[i]
         if token in COMMAND_SEPARATORS:
+            root = next_root
             i += 1
             continue
         if token in {">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"}:
-            if i + 1 < len(tokens) and _is_protected(tokens[i + 1], root):
+            if i + 1 < len(tokens) and protected(tokens[i + 1]):
                 return tokens[i + 1]
             i += 2
             continue
         redirect = re.match(r"^(\d*|&)>(>?)([^&].*)?$", token)
         if redirect is not None:
             target = redirect.group(3) or (tokens[i + 1] if i + 1 < len(tokens) else "")
-            if _is_protected(target, root):
+            if protected(target):
                 return target
             i += 2 if not redirect.group(3) else 1
             continue
@@ -222,9 +234,11 @@ def _terminal_write_target(command: str, root: Path) -> str | None:
         if (
             name == "cd"
             and i + 1 < len(tokens)
+            and not tokens[i + 1].startswith("-")
             and tokens[i + 1] not in COMMAND_SEPARATORS
+            and not re.match(r"^(\d*|&)[<>]", tokens[i + 1])
         ):
-            root = Path(os.path.normpath(root / tokens[i + 1]))
+            next_root = Path(os.path.normpath(root / tokens[i + 1]))
             i += 2
             continue
         if name in WRAPPER_COMMANDS:
@@ -237,7 +251,7 @@ def _terminal_write_target(command: str, root: Path) -> str | None:
         if name == "dd":
             j = i + 1
             while j < len(tokens) and tokens[j] not in COMMAND_SEPARATORS:
-                if tokens[j].startswith("of=") and _is_protected(tokens[j][3:], root):
+                if tokens[j].startswith("of=") and protected(tokens[j][3:]):
                     return tokens[j][3:]
                 j += 1
             i = j
@@ -254,7 +268,7 @@ def _terminal_write_target(command: str, root: Path) -> str | None:
                 j += 1
             if in_place:
                 for operand in _operands(args):
-                    if _is_protected(operand, root):
+                    if protected(operand):
                         return operand
             i = j
             continue
@@ -268,7 +282,7 @@ def _terminal_write_target(command: str, root: Path) -> str | None:
             if name in LAST_OPERAND_WRITES:
                 operands = operands[-1:] if operands else []
             for operand in operands:
-                if _is_protected(operand, root):
+                if protected(operand):
                     return operand
             i = j
             continue

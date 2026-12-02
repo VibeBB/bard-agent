@@ -542,10 +542,20 @@ def test_bard_guard_resolves_relative_terminal_writes(
 ) -> None:
     monkeypatch.setenv("OPENHANDS_PROJECT_DIR", str(tmp_path))
     guard = PLUGIN_ROOT / "hooks" / "scripts" / "protect_song_artifacts.py"
+    liaison = tmp_path / "liaison"
+    liaison.mkdir()
+    for owner in ("bard", "wire"):
+        (liaison / f"{owner}.ux-request.json").write_text(
+            json.dumps({"target_agent": owner}), encoding="utf-8"
+        )
     for working_dir, command, expected in (
         (tmp_path / "observations/bard", "echo test > decisions.jsonl", 2),
         (tmp_path, "cd songs/demo && touch score.png", 2),
         (tmp_path / "observations/wire", "echo test > decisions.jsonl", 0),
+        (tmp_path, f"cd songs/demo && touch '{liaison}/bard.ux-response.json'", 2),
+        (tmp_path, f"cd songs/demo && touch '{liaison}/wire.ux-response.json'", 0),
+        (tmp_path, "cd > songs/demo/score.png songs/demo", 2),
+        (tmp_path / "songs/demo", "cd ../.. > score.png", 2),
     ):
         result = subprocess.run(
             [sys.executable, str(guard)],
