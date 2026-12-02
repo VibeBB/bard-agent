@@ -520,14 +520,71 @@ def test_provenance_helpers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         "songs/demo/song.contour.png",
     ],
 )
-def test_protect_hook_covers_records_and_projections(path: str) -> None:
+def test_protect_hook_covers_records_and_projections(path: str, tmp_path: Path) -> None:
     guard = PLUGIN_ROOT / "hooks" / "scripts" / "protect_song_artifacts.py"
     spec = importlib.util.spec_from_file_location("protect_song_artifacts", guard)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    request = tmp_path / "cues/kettle/x.ux-request.json"
+    request.parent.mkdir(parents=True)
+    request.write_text('{"target_agent": "bard"}', encoding="utf-8")
     payload = {
+        "working_dir": str(tmp_path),
         "tool_name": "file_editor",
         "tool_input": {"command": "create", "path": path, "file_text": "{}"},
     }
     assert module._is_artifact_write(payload) is True
+
+
+def test_bard_guard_leaves_sister_responses_and_records_to_their_owners(
+    tmp_path: Path,
+) -> None:
+    guard = PLUGIN_ROOT / "hooks" / "scripts" / "protect_song_artifacts.py"
+    liaison = tmp_path / "liaison"
+    liaison.mkdir()
+    for owner, expected in (("circuit", 0), ("bard", 2)):
+        response_path = f"liaison/request-{owner}.ux-response.json"
+        (liaison / f"request-{owner}.ux-request.json").write_text(
+            json.dumps({"target_agent": owner}), encoding="utf-8"
+        )
+        for tool, tool_input, status in (
+            (
+                "apply_patch",
+                {"patch": f"*** Add File: {response_path}\n+{{}}"},
+                expected,
+            ),
+            (
+                "file_editor",
+                {"command": "create", "path": "observations/wire/decisions.jsonl"},
+                0,
+            ),
+            (
+                "file_editor",
+                {
+                    "command": "create",
+                    "path": f"liaison/request-{owner}.ux-response.json",
+                },
+                expected,
+            ),
+            (
+                "terminal",
+                {"command": f"touch liaison/request-{owner}.ux-response.json"},
+                expected,
+            ),
+        ):
+            result = subprocess.run(
+                [sys.executable, str(guard)],
+                input=json.dumps(
+                    {
+                        "working_dir": str(tmp_path),
+                        "tool_name": tool,
+                        "tool_input": tool_input,
+                    }
+                ),
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert result.returncode == status, result.stderr
