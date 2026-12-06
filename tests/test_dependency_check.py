@@ -57,7 +57,7 @@ def test_lock_versions_cover_direct_deps(dep_check: Any) -> None:
 
 
 def test_uv_pin_parsed(dep_check: Any) -> None:
-    assert dep_check.uv_version_pin(REPO_ROOT) == "==0.13.10"
+    assert dep_check.uv_version_pin(REPO_ROOT) == "==0.13.13"
 
 
 def test_workflow_files_have_expected_suffixes(dep_check: Any) -> None:
@@ -120,12 +120,12 @@ def test_release_download_pin_parsed(dep_check: Any) -> None:
 def test_trivy_version_input_parsed(dep_check: Any) -> None:
     """trivy `version:` inputs on aquasecurity actions track trivy releases."""
     statuses = dep_check.check_action_inputs(
-        REPO_ROOT, list_remote_tags=lambda url: ["v0.76.0", "v0.77.0"]
+        REPO_ROOT, list_remote_tags=lambda url: ["v0.77.0", "v0.78.0"]
     )
     trivy = next(status for status in statuses if status.name == "aquasecurity/trivy")
     assert trivy.surface == "action-input"
-    assert trivy.current == "v0.76.2"
-    assert trivy.latest == "v0.77.0"
+    assert trivy.current == "v0.77.0"
+    assert trivy.latest == "v0.78.0"
     assert trivy.outdated is True
     assert "container-audit.yml" in trivy.source
     assert "publish-bard-images.yml" in trivy.source
