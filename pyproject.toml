@@ -1,6 +1,6 @@
 [project]
 name = "bard-agent"
-version = "1.2.2"
+version = "1.3.0"
 description = "A fantasy minstrel plugin for OpenHands that writes original songs about workspace work"
 requires-python = ">=3.12"
 license = "BSD-3-Clause"
@@ -14,11 +14,11 @@ dev = [
     "pytest-cov==7.1.0",
     "pytest-xdist>=3",
 ]
-sdk-check = ["openhands-sdk==1.65.0", "openhands-tools==1.65.0"]
+sdk-check = ["openhands-sdk==1.66.0", "openhands-tools==1.66.0"]
 
 [tool.uv]
 default-groups = ["dev"]
-required-version = "==0.13.10"
+required-version = "==0.13.13"
 
 [tool.ruff]
 line-length = 88
