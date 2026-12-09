@@ -22,6 +22,10 @@ RUN for attempt in 1 2 3 4 5; do \
         && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends \
             abcm2ps \
             abcmidi \
+            # Ships in the digest-pinned base image; listed so apt upgrades it to
+            # the security build (CVE-2026-136270, fixed in 2.41-12+deb13u6).
+            libc-bin \
+            libc6 \
             fontconfig \
             fonts-ipafont \
             librsvg2-bin \
