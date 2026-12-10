@@ -3,12 +3,28 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_deepwiki() -> list[str]:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "check_deepwiki.py")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        return []
+    detail = (result.stderr or result.stdout).strip().splitlines()
+    return [detail[-1] if detail else "DeepWiki config validation failed"]
+
+
 LINK_PATTERN = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 SKIP_PARTS = {".git", ".venv", "node_modules", "out"}
 SDK_DECL_PATTERN = re.compile(r"OpenHands Software Agent SDK v(\d+\.\d+\.\d+)")
@@ -69,7 +85,7 @@ def check_sdk_version() -> list[str]:
 
 
 def main() -> int:
-    errors = check_links() + check_adr_index() + check_sdk_version()
+    errors = check_links() + check_adr_index() + check_sdk_version() + check_deepwiki()
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

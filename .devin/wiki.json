@@ -94,7 +94,7 @@
       "purpose": "Parent page for the authoritative contracts, generated projections, provenance envelopes, sister liaison, and record protocols that define the repository's data flow.",
       "page_notes": [
         {
-          "content": "Primary sources: `docs/song-proposal-contract.md`, `docs/cue-set-contract.md`, `plugins/bard/skills/bard-render/scripts/song_model.py`, `plugins/bard/skills/bard-render/examples/smart-kettle.cues.json`, `plugins/bard/scripts/bard_liaison.py`, `plugins/bard/scripts/bard_records.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/scripts/bard_liaison.py` — Sister Liaison Protocol (SLP) v2 — bard side, stdlib mirror. UX-creator writes ``<id>.ux-request.json`` files into the workspace; bard answers with ``<id>.ux-response.json`` beside each request. This module is a strict local mirror of the v2 shapes — it… | `plugins/bard/scripts/bard_records.py` — VibeBB Record Protocol (VRP) v2 writers for bard — standard library only. The rules live in ``hooks/scripts/_records.py``, the family's canonical stdlib module (byte-identical to wire-agent's ``_vrp.py``). Each writer checks the payload shape, hashes the…"
+          "content": "Primary sources: `docs/song-proposal-contract.md`, `docs/cue-set-contract.md`, `plugins/bard/skills/bard-render/scripts/song_model.py`, `plugins/bard/skills/bard-render/examples/smart-kettle.cues.json`, `plugins/bard/scripts/bard_liaison.py`, `plugins/bard/scripts/bard_records.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "This is a router page, not a duplicate of the child pages. State the central rule that inputs are authoritative and generated artifacts are projections, then direct readers to the exact child for each protocol family."
@@ -102,7 +102,8 @@
         {
           "content": "Use a compact flow diagram or ordered chain if useful: authoritative input -> validation -> deterministic projection/gate -> report/evidence -> sister handoff -> record/reconciliation."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Authoritative Contract Schema",
@@ -125,7 +126,7 @@
       "purpose": "Catalog generated outputs, manifests, reports, provenance sidecars, hash bindings, determinism requirements, and the rule that generated artifacts are regenerated rather than edited.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/render_song.py`, `plugins/bard/skills/bard-render/scripts/render_cues.py`, `plugins/bard/skills/bard-render/scripts/lint_score.py`, `plugins/bard/skills/bard-render/scripts/render_score_png.py`, `plugins/bard/skills/bard-render/scripts/song_render.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/skills/bard-render/scripts/render_song.py` — Validate a bard_song_proposal JSON and render it to ABC, MIDI, MML, Markdown, a melody-contour SVG and a provenance record. Implements docs/song-proposal-contract.md (schema 0.3; 0.2 still accepted). Python 3.12+, standard library only. Conventions chosen… | `plugins/bard/skills/bard-render/scripts/render_cues.py` — Validate a bard_cue_set JSON and render product sound cues (earcons). A cue set describes the short sounds a product plays — startup, completion, warning and similar — as monophonic note sequences. Every output is derived deterministically from the cue set,… | `plugins/bard/skills/bard-render/scripts/lint_score.py` — Emit an advisory `song.lint.json` for a rendered proposal. The lint inspects the *emitted* MIDI for residual melody/accompaniment clashes (minor-9th / major-7th pitch-class offsets) and reports the deterministic re-voicing adjustments `render_song` applied.…"
+          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/render_song.py`, `plugins/bard/skills/bard-render/scripts/render_cues.py`, `plugins/bard/skills/bard-render/scripts/lint_score.py`, `plugins/bard/skills/bard-render/scripts/render_score_png.py`, `plugins/bard/skills/bard-render/scripts/song_render.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Be precise about artifact classes: byte-deterministic projections, verdict reports, image/render outputs, and append-only evidence are not interchangeable. A hash or manifest proves identity and freshness, not correctness by itself."
@@ -141,7 +142,7 @@
       "purpose": "Document imports, exports, interchange envelopes, SLP v2 request/response lifecycle, response reconciliation, ownership rules, and the prohibition on importing sister Python packages.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/scripts/bard_liaison.py`, `plugins/bard/scripts/bard_cli.py`, `docs/sister-cooperation.md`, `docs/sister-cooperation.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/scripts/bard_liaison.py` — Sister Liaison Protocol (SLP) v2 — bard side, stdlib mirror. UX-creator writes ``<id>.ux-request.json`` files into the workspace; bard answers with ``<id>.ux-response.json`` beside each request. This module is a strict local mirror of the v2 shapes — it… | `plugins/bard/scripts/bard_cli.py` — bard CLI: VibeBB Record Protocol writers and the SLP v2 liaison inbox. All commands print one JSON object to stdout. A rejected record or response exits 2 with ``{\"status\": \"rejected\", \"reasons\": [...]}``; I/O and usage errors exit 3. ``ux-inbox`` always…"
+          "content": "Primary sources: `plugins/bard/scripts/bard_liaison.py`, `plugins/bard/scripts/bard_cli.py`, `docs/sister-cooperation.md`, `docs/sister-cooperation.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Distinguish transport validation from semantic completion. `answered` means a response exists and parses; `done` or equivalent completion requires the responder's declared status, passing gate evidence, artifact hashes, and reconciliation. Also distinguish change requests from direct edits: sisters never edit each other's authoritative inputs."
@@ -157,7 +158,7 @@
       "purpose": "Explain VRP v2 decisions, impressions, vision reviews, read receipts, reconciles, hash chaining/deduplication, blind-review isolation, and why advisory records never override deterministic gates.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/scripts/bard_records.py`, `plugins/bard/hooks/scripts/_records.py`, `plugins/bard/hooks/scripts/_provenance.py`, `docs/records-and-vision.md`, `docs/records-and-vision.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/scripts/bard_records.py` — VibeBB Record Protocol (VRP) v2 writers for bard — standard library only. The rules live in ``hooks/scripts/_records.py``, the family's canonical stdlib module (byte-identical to wire-agent's ``_vrp.py``). Each writer checks the payload shape, hashes the… | `plugins/bard/hooks/scripts/_records.py` — Canonical stdlib VRP v2 rules for append-only JSONL record logs, validation, hashing, and deduplication. | `plugins/bard/hooks/scripts/_provenance.py` — Shared helpers for provenance binding in JSONL observation hooks."
+          "content": "Primary sources: `plugins/bard/scripts/bard_records.py`, `plugins/bard/hooks/scripts/_records.py`, `plugins/bard/hooks/scripts/_provenance.py`, `docs/records-and-vision.md`, `docs/records-and-vision.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Records are evidence and audit history, not verdict authority. Vision observations must be bound to a concrete artifact and hash where required; blind reviewers must not read earlier impressions. Missing records create record debt or review gaps but do not magically invalidate a deterministic artifact unless the repository's hook/gate says so."
@@ -181,36 +182,24 @@
         {
           "content": "Use the child pages rather than embedding every module. Highlight where standard-library-only code is required and where pydantic/mcp or external subprocesses are allowed."
         }
-      ]
-    },
-    {
-      "title": "CLI and Doctor Surface",
-      "purpose": "Document command-line entry points, doctor/environment probes, JSON output conventions, exit/failure behavior, workspace path validation, and how plugin commands reach the CLI.",
-      "page_notes": [
-        {
-          "content": "Primary sources: `plugins/bard/scripts/bard_cli.py`, `plugins/bard/hooks/scripts/bard_doctor.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/scripts/bard_cli.py` — bard CLI: VibeBB Record Protocol writers and the SLP v2 liaison inbox. All commands print one JSON object to stdout. A rejected record or response exits 2 with ``{\"status\": \"rejected\", \"reasons\": [...]}``; I/O and usage errors exit 3. ``ux-inbox`` always… | `plugins/bard/hooks/scripts/bard_doctor.py` — Lightweight session-start doctor that probes plugin/runtime prerequisites and reports environment health."
-        },
-        {
-          "content": "A doctor probe reports capability or environment health; it does not authorize skipping a required gate. CLI JSON output is machine-facing evidence, so document exact subcommands and failure semantics rather than paraphrasing help text."
-        },
-        {
-          "content": "Connect each important CLI command to the slash command or launcher path that invokes it. State which commands are local diagnostics, which mutate the workspace, and which only read or validate evidence."
-        }
       ],
-      "parent": "Plugin Scripts and Musical Engine"
+      "parent": "Overview"
     },
     {
-      "title": "CLI and Script Tool Boundary",
-      "purpose": "Document bard's stdlib CLI/scripts, plugin tool boundary, absence of a separate MCP server in the plugin package, record/liaison commands, and how skill scripts are invoked.",
+      "title": "CLI, Scripts, and Doctor Surface",
+      "purpose": "Document command-line entry points, doctor/environment probes, MCP or script tool surfaces, JSON output conventions, exit/failure behavior, workspace path validation, and how plugin commands reach deterministic execution.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/scripts/bard_cli.py`, `plugins/bard/hooks/scripts/bard_doctor.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/scripts/bard_cli.py` — bard CLI: VibeBB Record Protocol writers and the SLP v2 liaison inbox. All commands print one JSON object to stdout. A rejected record or response exits 2 with ``{\"status\": \"rejected\", \"reasons\": [...]}``; I/O and usage errors exit 3. ``ux-inbox`` always… | `plugins/bard/hooks/scripts/bard_doctor.py` — Lightweight session-start doctor that probes plugin/runtime prerequisites and reports environment health."
+          "content": "Primary sources: `plugins/bard/scripts/bard_cli.py`, `plugins/bard/hooks/scripts/bard_doctor.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Bard's executable surface is its stdlib CLI and skill scripts, not a separate MCP server in `plugins/bard`. Do not invent an MCP transport; document the real script commands and their JSON outputs."
+          "content": "A doctor probe reports capability or environment health; it does not authorize skipping a required gate. CLI and MCP outputs are machine-facing evidence, so document exact commands, schemas, workspace confinement, and failure semantics rather than paraphrasing help text.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Explain the relationship between MCP tools, CLI subcommands, launcher execution, and hooks. If no MCP server exists, say so explicitly and document the actual CLI/script tool boundary instead of inventing one."
+          "content": "Explain how slash commands, launchers, CLI subcommands, MCP tools or scripts, and hooks connect. If this plugin has no separate MCP server, state that explicitly instead of inventing one.",
+          "author": "VibeBB maintainers"
         }
       ],
       "parent": "Plugin Scripts and Musical Engine"
@@ -220,7 +209,7 @@
       "purpose": "Explain deterministic gate checks, report schemas, pass/fail/unknown semantics, negative tests, stale-input detection, evidence limits, and the exact boundaries of what a passing report proves.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/song_validate.py`, `plugins/bard/skills/bard-render/scripts/lint_score.py`, `plugins/bard/skills/bard-render/scripts/validate_score_review.py`, `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/skills/bard-render/scripts/lint_score.py` — Emit an advisory `song.lint.json` for a rendered proposal. The lint inspects the *emitted* MIDI for residual melody/accompaniment clashes (minor-9th / major-7th pitch-class offsets) and reports the deterministic re-voicing adjustments `render_song` applied.… | `plugins/bard/skills/bard-render/scripts/validate_score_review.py` — Validate a `score-review.json` record against the vision_review contract. The score visual check is a required step: when `score.png` renders and the model is vision-capable, `score-review.json` must exist with `status: \"ok\"`, a typed `detail` block, and a…"
+          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/song_validate.py`, `plugins/bard/skills/bard-render/scripts/lint_score.py`, `plugins/bard/skills/bard-render/scripts/validate_score_review.py`, `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Deterministic validation checks proposal shape, musical constraints, emitted artifacts, lint/readback evidence, and required score-review records. Musical taste, critic opinion, and vision impressions remain advisory and cannot compensate for invalid proposals or missing artifacts."
@@ -232,68 +221,99 @@
       "parent": "Plugin Scripts and Musical Engine"
     },
     {
-      "title": "Composition and Proposal Pipeline",
-      "purpose": "Explain how bard reads workspace evidence/impressions, drafts original song or cue proposals, uses songcraft/cuecraft skills, receives critic feedback, and prepares renderable contracts.",
+      "title": "Song Proposal and Cue-Set Contracts",
+      "purpose": "Document the song proposal and cue-set contracts, originality declarations, schema validation, examples, and why these JSON artifacts are the sole source of truth.",
+      "parent": "Plugin Scripts and Musical Engine",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/agents/bard.md`, `plugins/bard/agents/bard-critic.md`, `plugins/bard/skills/bard-songcraft`, `plugins/bard/skills/bard-cuecraft`, `plugins/bard/scripts/bard_liaison.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/scripts/bard_liaison.py` — Sister Liaison Protocol (SLP) v2 — bard side, stdlib mirror. UX-creator writes ``<id>.ux-request.json`` files into the workspace; bard answers with ``<id>.ux-response.json`` beside each request. This module is a strict local mirror of the v2 shapes — it…"
+          "content": "Primary sources: `docs/song-proposal-contract.md`, `docs/cue-set-contract.md`, `plugins/bard/skills/bard-render/scripts/song_model.py`, `plugins/bard/skills/bard-render/examples/minimal.en.json`, `plugins/bard/skills/bard-render/examples/smart-kettle.cues.json`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Originality is a hard policy: do not describe bard as copying existing songs or verified artist style. The critic can advise on craft but cannot rewrite the deterministic contract or license constraints."
+          "content": "Explain the fields that control lyrics, musical structure, cue timing, provenance, and originality. Connect the contract examples to the artifacts they authorize the renderer to produce.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Describe the pipeline in input-to-output order and name the data objects passed between stages. Separate deterministic transformation from advisory agent judgment and make clear which steps are subprocesses or external tools."
+          "content": "A proposal is not a prompt fragment and a cue set is not a loose description. Missing or false originality declarations fail closed, and rendered media never becomes the editable source.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Plugin Scripts and Musical Engine"
+      ]
     },
     {
-      "title": "Score, MIDI, MML, and Cue Rendering",
-      "purpose": "Document ABC, MIDI, MML, Markdown, melody-contour SVG, provenance, cue audio artifacts, score PNG rendering, lint/readback, and score visual review evidence.",
+      "title": "Composition, Songcraft, and Originality Validation",
+      "purpose": "Document songwriting guidance, composition decisions, proposal validation, copyright/originality rules, and the boundary between creative advisory work and deterministic validation.",
+      "parent": "Plugin Scripts and Musical Engine",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/render_song.py`, `plugins/bard/skills/bard-render/scripts/render_cues.py`, `plugins/bard/skills/bard-render/scripts/render_score_png.py`, `plugins/bard/skills/bard-render/scripts/song_readback.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/skills/bard-render/scripts/render_song.py` — Validate a bard_song_proposal JSON and render it to ABC, MIDI, MML, Markdown, a melody-contour SVG and a provenance record. Implements docs/song-proposal-contract.md (schema 0.3; 0.2 still accepted). Python 3.12+, standard library only. Conventions chosen… | `plugins/bard/skills/bard-render/scripts/render_cues.py` — Validate a bard_cue_set JSON and render product sound cues (earcons). A cue set describes the short sounds a product plays — startup, completion, warning and similar — as monophonic note sequences. Every output is derived deterministically from the cue set,… | `plugins/bard/skills/bard-render/scripts/render_score_png.py` — Render ``song.abc`` to ``score.png`` inside the pinned bard-tools image. Optional post-render step for the bard plugin. ``render_song.py`` stays the only deterministic writer of song artifacts; this script only translates its ``song.abc`` output into a score…"
+          "content": "Primary sources: `plugins/bard/skills/bard-songcraft/SKILL.md`, `plugins/bard/skills/bard-proposal-rules/SKILL.md`, `plugins/bard/skills/bard-render/scripts/song_validate.py`, `plugins/bard/skills/bard-render/scripts/lint_score.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Rendering is deterministic output generation from the proposal. `score.png` and any visual review are evidence about notation presentation; they do not make the underlying engineering product pass."
+          "content": "Show how bard uses songcraft tables and skill rules to shape original compositions while the validator checks contract conformance, readback consistency, and prohibited borrowing.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Cross-link the visual/advisory review path: renders are evidence for review, not gate authority unless a deterministic lint/check reads them. Note deterministic byte stability, image provenance, and any external renderer subprocess requirements."
+          "content": "Creative quality judgments are advisory. Validation can reject malformed or non-original proposals, but it does not certify musical quality or legal clearance beyond the explicit contract rules.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Plugin Scripts and Musical Engine"
+      ]
     },
     {
-      "title": "Songcraft, Proposal Validation, and Readback",
-      "purpose": "Document songcraft rules, section reuse, clash avoidance, proposal validation, emitted MIDI readback, lint findings, originality controls, and critic workflow.",
+      "title": "Score, MIDI, MML, and ABC Rendering",
+      "purpose": "Document deterministic rendering from proposal JSON to ABC, MIDI, MML, lyrics, score images, provenance, and byte-stable output expectations.",
+      "parent": "Plugin Scripts and Musical Engine",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/skills/bard-songcraft`, `plugins/bard/skills/bard-render/scripts/song_model.py`, `plugins/bard/skills/bard-render/scripts/song_validate.py`, `plugins/bard/skills/bard-render/scripts/song_readback.py`, `plugins/bard/skills/bard-render/scripts/lint_score.py`, `plugins/bard/agents/bard-critic.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/skills/bard-render/scripts/lint_score.py` — Emit an advisory `song.lint.json` for a rendered proposal. The lint inspects the *emitted* MIDI for residual melody/accompaniment clashes (minor-9th / major-7th pitch-class offsets) and reports the deterministic re-voicing adjustments `render_song` applied.…"
+          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/render_song.py`, `plugins/bard/skills/bard-render/scripts/song_render.py`, `plugins/bard/skills/bard-render/scripts/render_score_png.py`, `plugins/bard/skills/bard-render/scripts/song_readback.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Clash avoidance and readback lint are deterministic evidence about the emitted song. They do not judge artistic merit, and critic advice cannot silently mutate the proposal after the contract is fixed."
+          "content": "Trace the rendering pipeline, including which outputs are text projections, which require the pinned tools image, and how readback verifies that generated music matches the proposal.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Connect this page to the song-proposal contract, render pipeline, and examples in `plugins/bard/skills/bard-render/examples`. Note any schema compatibility boundaries."
+          "content": "Do not hand-edit ABC, MIDI, MML, scores, or provenance files. A successful render proves exact artifact generation in the selected lane, not musical quality or performance on a physical device.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Plugin Scripts and Musical Engine"
+      ]
     },
     {
-      "title": "Product Sound Cues and Score Visual Review",
-      "purpose": "Document cue-set contracts, earcon generation, hardware-oriented constraints, score PNG rendering, vision review validation, blind review, and product sound handoff.",
+      "title": "Product Sound Cues, Timing, and Readback",
+      "purpose": "Document product sound-cue design, cue timing, device constraints, cue rendering, readback, and handoff to UX-creator or firmware consumers.",
+      "parent": "Plugin Scripts and Musical Engine",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/skills/bard-cuecraft`, `plugins/bard/skills/bard-render/scripts/render_cues.py`, `plugins/bard/skills/bard-render/scripts/render_score_png.py`, `plugins/bard/skills/bard-render/scripts/validate_score_review.py`, `plugins/bard/agents/bard-blind-review.md`, `docs/cue-set-contract.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/skills/bard-render/scripts/render_cues.py` — Validate a bard_cue_set JSON and render product sound cues (earcons). A cue set describes the short sounds a product plays — startup, completion, warning and similar — as monophonic note sequences. Every output is derived deterministically from the cue set,… | `plugins/bard/skills/bard-render/scripts/render_score_png.py` — Render ``song.abc`` to ``score.png`` inside the pinned bard-tools image. Optional post-render step for the bard plugin. ``render_song.py`` stays the only deterministic writer of song artifacts; this script only translates its ``song.abc`` output into a score… | `plugins/bard/skills/bard-render/scripts/validate_score_review.py` — Validate a `score-review.json` record against the vision_review contract. The score visual check is a required step: when `score.png` renders and the model is vision-capable, `score-review.json` must exist with `status: \"ok\"`, a typed `detail` block, and a…"
+          "content": "Primary sources: `plugins/bard/skills/bard-cuecraft/SKILL.md`, `plugins/bard/skills/bard-render/scripts/render_cues.py`, `plugins/bard/skills/bard-render/examples/smart-kettle.cues.json`, `plugins/bard/agents/bard-cue.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Cues are product sound artifacts, not proof of piezo/speaker behavior on hardware. Score visual review is required evidence when the repository requires it, but it remains advisory about visual quality rather than a musical or engineering verdict."
+          "content": "Explain how cue purposes, ranges, timing, and originality constraints become deterministic cue artifacts suitable for product sound design handoff.",
+          "author": "VibeBB maintainers"
         },
         {
-          "content": "Cross-link to the records/vision page and hardware-consuming sisters only at documented artifact boundaries. Mention the memory/rule that future listening evaluation is by an audio-capable AI agent, not a human listening panel."
+          "content": "Cue artifacts are design evidence, not proof that firmware or a product plays them correctly. Physical playback, timing behavior, and integration need their owning plugin evidence.",
+          "author": "VibeBB maintainers"
         }
-      ],
-      "parent": "Plugin Scripts and Musical Engine"
+      ]
+    },
+    {
+      "title": "Musical Review, Critic, and Advisory Feedback",
+      "purpose": "Document bard critic and blind-review roles, score visual review, song receipts, advisory feedback limits, and the prohibition on verdict authority.",
+      "parent": "Plugin Scripts and Musical Engine",
+      "page_notes": [
+        {
+          "content": "Primary sources: `plugins/bard/agents/bard-critic.md`, `plugins/bard/agents/bard-blind-review.md`, `plugins/bard/skills/bard-render/scripts/validate_score_review.py`, `plugins/bard/scripts/bard_records.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone.",
+          "author": "VibeBB maintainers"
+        },
+        {
+          "content": "Describe how critic observations and blind visual reviews are recorded against exact artifacts, and how those observations can request correction without overriding deterministic validation.",
+          "author": "VibeBB maintainers"
+        },
+        {
+          "content": "Songs and reviews never judge whether the underlying engineering work passes. They are observations about work and media, with no authority to mutate sister verdicts or gate results.",
+          "author": "VibeBB maintainers"
+        }
+      ]
     },
     {
       "title": "OpenHands and AgentCanvas Plugin",
@@ -308,7 +328,8 @@
         {
           "content": "Use the child pages for each asset class. Mention installation modes and versioned release verification only at the boundary level."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Agents and Delegation",
@@ -363,7 +384,7 @@
       "purpose": "Document lifecycle hooks by event and effect: session start, intake, pre-tool rails, generated-artifact protection, vision/image records, stop status, record debt, and shared versus repo-specific hooks.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/hooks/hooks.json`, `plugins/bard/hooks/records-policy.json`, `plugins/bard/hooks/scripts/_provenance.py`, `plugins/bard/hooks/scripts/_records.py`, `plugins/bard/hooks/scripts/bard_doctor.py`, `plugins/bard/hooks/scripts/blind_guard.py`, `plugins/bard/hooks/scripts/ensure_agent_profiles.py`, `plugins/bard/hooks/scripts/ensure_llm_profiles.py`, `plugins/bard/hooks/scripts/protect_song_artifacts.py`, `plugins/bard/hooks/scripts/record_image_observation.py`, `plugins/bard/hooks/scripts/record_vision_tool_event.py`, `plugins/bard/hooks/scripts/report_song_status.py`, `plugins/bard/hooks/scripts/require_records.py`, `plugins/bard/hooks/scripts/safety_rail.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/hooks/scripts/_provenance.py` — Shared helpers for provenance binding in JSONL observation hooks. | `plugins/bard/hooks/scripts/_records.py` — Canonical stdlib VRP v2 rules for append-only JSONL record logs, validation, hashing, and deduplication. | `plugins/bard/hooks/scripts/bard_doctor.py` — Lightweight session-start doctor that probes plugin/runtime prerequisites and reports environment health."
+          "content": "Primary sources: `plugins/bard/hooks/hooks.json`, `plugins/bard/hooks/records-policy.json`, `plugins/bard/hooks/scripts/_provenance.py`, `plugins/bard/hooks/scripts/_records.py`, `plugins/bard/hooks/scripts/bard_doctor.py`, `plugins/bard/hooks/scripts/blind_guard.py`, `plugins/bard/hooks/scripts/ensure_agent_profiles.py`, `plugins/bard/hooks/scripts/ensure_llm_profiles.py`, `plugins/bard/hooks/scripts/protect_song_artifacts.py`, `plugins/bard/hooks/scripts/record_image_observation.py`, `plugins/bard/hooks/scripts/record_vision_tool_event.py`, `plugins/bard/hooks/scripts/report_song_status.py`, `plugins/bard/hooks/scripts/require_records.py`, `plugins/bard/hooks/scripts/safety_rail.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Hooks enforce narrow deterministic rails; they are not a general security analyzer. Shared canonical hooks must stay synchronized across the family, while repo-specific hooks intentionally differ. Hook denial or record enforcement does not replace a domain gate."
@@ -379,7 +400,7 @@
       "purpose": "Explain how plugin commands resolve the package/image, Docker-only or stdlib-only execution, release-image verification, workspace registry/broker behavior, host-mode exceptions, and failure modes.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/render_score_png.py`, `plugins/bard/skills/bard-render/scripts/bard_release_image.py`, `plugins/bard/skills`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `plugins/bard/skills/bard-render/scripts/render_score_png.py` — Render ``song.abc`` to ``score.png`` inside the pinned bard-tools image. Optional post-render step for the bard plugin. ``render_song.py`` stays the only deterministic writer of song artifacts; this script only translates its ``song.abc`` output into a score… | `plugins/bard/skills/bard-render/scripts/bard_release_image.py` — Resolve and authenticate the tools image for a published Bard version."
+          "content": "Primary sources: `plugins/bard/skills/bard-render/scripts/render_score_png.py`, `plugins/bard/skills/bard-render/scripts/bard_release_image.py`, `plugins/bard/skills`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Bard has no monolithic package launcher like the domain-core repos. Render scripts resolve the pinned `bard-tools` image for score rendering while proposal/cue validation remains stdlib Python. Document that split instead of forcing the family pattern onto bard."
@@ -403,7 +424,8 @@
         {
           "content": "Direct readers to the three child pages: image contents/build, digest/attestation/SBOM, and hardening/vulnerability/license controls."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Tools Image Contents and Build",
@@ -426,7 +448,7 @@
       "purpose": "Explain digest pinning, image-digests.json/tools-image.json ownership, release-image verification, Sigstore/GitHub attestation, package-level SPDX SBOM, and what each artifact proves.",
       "page_notes": [
         {
-          "content": "Primary sources: `scripts/package_level_sbom.py`, `scripts/validate_release_candidate.py`, `plugins/bard/skills/bard-render/scripts/bard_release_image.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/validate_release_candidate.py` — Resolve a gated Bard image candidate for the tagged version. | `plugins/bard/skills/bard-render/scripts/bard_release_image.py` — Resolve and authenticate the tools image for a published Bard version."
+          "content": "Primary sources: `scripts/package_level_sbom.py`, `scripts/validate_release_candidate.py`, `plugins/bard/skills/bard-render/scripts/bard_release_image.py`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "A digest lock pins identity; attestation proves the published artifact chain; SBOM supports supply-chain review. None of these alone proves functional correctness. Do not describe checked-in development pins as rewritten by normal feature PRs if the publisher owns them."
@@ -442,7 +464,7 @@
       "purpose": "Document Trivy gates, SARIF/code scanning, container hardening audits, license/notice controls, dependency update surveillance, deferrals, and approved exceptions.",
       "page_notes": [
         {
-          "content": "Primary sources: `scripts/trivy_gate_triage.py`, `scripts/check_dependency_updates.py`, `scripts/dependency_update_deferrals.json`, `THIRD_PARTY_NOTICES.md`, `.trivyignore`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/trivy_gate_triage.py` — Triage Trivy image-gate findings for the publish workflows. Reads a Trivy JSON report (from ``trivy image --format json``) and groups HIGH/CRITICAL findings into the handling buckets the family uses: - ``re-resolve``: packages inside the OpenHands SDK… | `scripts/check_dependency_updates.py` — Report dependency updates without modifying repository source files. Surfaces checked: direct/dev PyPI dependencies (compared against the resolved versions in uv.lock), uv.lock transitive drift via `uv lock --upgrade --dry-run`, the uv required-version pin,…"
+          "content": "Primary sources: `scripts/trivy_gate_triage.py`, `scripts/check_dependency_updates.py`, `scripts/dependency_update_deferrals.json`, `THIRD_PARTY_NOTICES.md`, `.trivyignore`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Vulnerability and license controls are policy gates with explicit waivers or deferrals, not informal judgment. Do not hide known upstream limitations; state whether a finding is fixed, deferred, waived, or not applicable."
@@ -466,14 +488,15 @@
         {
           "content": "Emphasize the difference between local verification, PR CI, locked-image e2e, release verification, and user/physical validation."
         }
-      ]
+      ],
+      "parent": "Overview"
     },
     {
       "title": "Tests, verify_all, and Coverage",
       "purpose": "Document unit/integration tests, verify_all stages/groups/shards, structural coverage ratchets, mutation probes, plugin-load checks, docs checks, negative tests, and how to choose the smallest useful verification.",
       "page_notes": [
         {
-          "content": "Primary sources: `tests`, `scripts/structural_coverage.py`, `scripts/check_plugin_load.py`, `scripts/verify_docs.py`, `scripts/structural_coverage.py`, `scripts/check_plugin_load.py`, `scripts/mutation_probe.py`, `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/structural_coverage.py` — Structural coverage beyond coverage.py: C2, MCC, MC/DC and boundary values. coverage.py measures statement (C0) and branch (C1) coverage. This module adds the criteria it cannot see, measured inside the normal pytest run: * decision coverage including… | `scripts/check_plugin_load.py` — Load plugins/bard through the OpenHands SDK plugin loader and assert the expected agents, skills, commands, and manifest version. Exits 0 on success and prints a one-line summary; exits 1 listing every mismatch. Intended for the `plugin-load` CI job; the… | `scripts/verify_docs.py` — Verify Markdown links, the ADR index, and the README SDK pin."
+          "content": "Primary sources: `tests`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "A skipped test is not evidence. Coverage floors measure structural execution, not product correctness. Plugin-load checks prove asset registration, not a completed domain workflow. Match the verification claim to the exact revision and lane that ran."
@@ -489,7 +512,7 @@
       "purpose": "Document CI workflows, required checks, workflow lint/security, image publishing, release approvals/versioning, post-merge boundaries, maintenance automations, and operational runbooks.",
       "page_notes": [
         {
-          "content": "Primary sources: `.github/workflows/cache-sweep.yml`, `.github/workflows/check-dependency-updates.yml`, `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/container-audit.yml`, `.github/workflows/dependency-review.yml`, `.github/workflows/ghcr-tag-retention.yml`, `.github/workflows/locked-image-check.yml`, `.github/workflows/main-ci-failure-issue.yml`, `.github/workflows/mutation.yml`, `.github/workflows/pr-branch-cleanup.yml`, `.github/workflows/publish-bard-images.yml`, `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`, `.github/workflows/workflow-lint.yml`, `docs/operations.md`, `scripts/validate_release.sh`, `scripts/validate_release_candidate.py`, `automations/README.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone. Key module intent: `scripts/validate_release_candidate.py` — Resolve a gated Bard image candidate for the tagged version."
+          "content": "Primary sources: `.github/workflows/cache-sweep.yml`, `.github/workflows/check-dependency-updates.yml`, `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/container-audit.yml`, `.github/workflows/dependency-review.yml`, `.github/workflows/ghcr-tag-retention.yml`, `.github/workflows/locked-image-check.yml`, `.github/workflows/main-ci-failure-issue.yml`, `.github/workflows/mutation.yml`, `.github/workflows/pr-branch-cleanup.yml`, `.github/workflows/publish-bard-images.yml`, `.github/workflows/release.yml`, `.github/workflows/scorecard.yml`, `.github/workflows/workflow-lint.yml`, `docs/operations.md`, `scripts/validate_release.sh`, `scripts/validate_release_candidate.py`, `automations/README.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "Required-check behavior is operational truth: a skipped job may satisfy a check, workflow_dispatch does not necessarily satisfy PR rules, and release/publish steps often have main-only or approval boundaries. Do not claim post-merge or production verification from a PR lane alone."
@@ -505,7 +528,7 @@
       "purpose": "Map worked examples, architecture decision records, research notes, feature evaluations, glossaries, and improvement notes; explain which are normative, historical, or exploratory.",
       "page_notes": [
         {
-          "content": "Primary sources: `plugins/bard/skills/bard-render/examples`, `docs/adr`, `docs/research`, `docs/improvement-notes.md`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
+          "content": "Primary sources: `plugins/bard/skills/bard-render/examples`, `docs/adr`, `docs/research`. Use these files as the factual base before summarizing; do not infer behavior from file names alone."
         },
         {
           "content": "ADRs explain decisions and constraints but are not all equally current; research/evaluation notes may be exploratory or negative results. Examples demonstrate supported flows only for the inputs they actually use. Do not treat roadmap or research text as shipped behavior."
