@@ -57,7 +57,7 @@ def test_lock_versions_cover_direct_deps(dep_check: Any) -> None:
 
 
 def test_uv_pin_parsed(dep_check: Any) -> None:
-    assert dep_check.uv_version_pin(REPO_ROOT) == "==0.13.13"
+    assert dep_check.uv_version_pin(REPO_ROOT) == "==0.14.0"
 
 
 def test_workflow_files_have_expected_suffixes(dep_check: Any) -> None:
@@ -66,7 +66,9 @@ def test_workflow_files_have_expected_suffixes(dep_check: Any) -> None:
 
 
 def test_docker_arg_pins_parsed(dep_check: Any) -> None:
-    assert dep_check.docker_arg_pins(REPO_ROOT) == {}
+    assert dep_check.docker_arg_pins(REPO_ROOT) == {
+        "SECURITY_UPDATE_CACHE_BUSTER": "local"
+    }
 
 
 def test_docker_base_image_parsed(dep_check: Any) -> None:
@@ -82,7 +84,7 @@ def test_subpath_actions_resolve_to_owner_repo(dep_check: Any) -> None:
     codeql = next(
         status for status in statuses if status.name == "github/codeql-action"
     )
-    assert codeql.current == "v4.39.6"
+    assert codeql.current == "v4.39.7"
     assert codeql.latest == "v4.40.0"
     assert codeql.outdated is True
 
@@ -312,3 +314,16 @@ def test_python_versions_still_flag_source_without_latest(
     ci_statuses = [status for status in statuses if status.source.endswith("ci.yml")]
     assert ci_statuses
     assert all(status.outdated for status in ci_statuses)
+
+
+def test_default_run_uv_reads_update_lines_from_stderr(
+    tmp_path: Path, dep_check: Any
+) -> None:
+    fake_uv = tmp_path / "fake-uv"
+    fake_uv.write_text(
+        "#!/bin/sh\necho 'Update transitive-dep v1.0.0 -> v1.1.0' >&2\n",
+        encoding="utf-8",
+    )
+    fake_uv.chmod(0o755)
+    output = dep_check._default_run_uv([str(fake_uv)], tmp_path)
+    assert "Update transitive-dep v1.0.0 -> v1.1.0" in output

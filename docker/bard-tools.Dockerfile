@@ -45,12 +45,15 @@ RUN for attempt in 1 2 3 4 5; do \
     && test -s /tmp/smoke.png \
     && rm -f /tmp/smoke*
 
+ARG SECURITY_UPDATE_CACHE_BUSTER=local
+
 # The pinned debian:13-slim digest keeps shipping the debs Trivy flags at
 # publish. Apply every Debian security fix available at build time so the
 # Trivy gate cannot trip on fixable advisories released after the base
 # digest was pinned (apt always pulls the latest published fix, so an
 # explicit per-package list can only lag behind it).
-RUN for attempt in 1 2 3 4 5; do \
+RUN : "${SECURITY_UPDATE_CACHE_BUSTER}" \
+    && for attempt in 1 2 3 4 5; do \
         apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update \
         && apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 upgrade -y --no-install-recommends \
         && rm -rf /var/lib/apt/lists/* \
