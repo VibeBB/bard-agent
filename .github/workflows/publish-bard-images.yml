@@ -75,6 +75,8 @@ jobs:
         with:
           context: .
           file: docker/bard-tools.Dockerfile
+          build-args: |
+            SECURITY_UPDATE_CACHE_BUSTER=${{ github.run_id }}-${{ github.run_attempt }}
           # dry_run keeps the image in the local daemon for the gates
           # below; nothing reaches the registry.
           push: ${{ (inputs.dry_run != true && github.event_name != 'pull_request') }}

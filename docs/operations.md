@@ -470,3 +470,10 @@ When sweeping dependencies to latest releases:
   Full shared changelog review:
   [SDK v1.73.1 feature evaluation](research/sdk-v1.73.1-feature-evaluation.md).
   No repo-specific external tool pin changed in this sweep.
+
+2026-12-18 publish-cache hardening: the tools-image publish build now passes a
+per-run `SECURITY_UPDATE_CACHE_BUSTER` build argument and the Dockerfile uses it
+in the final apt security-refresh layer. This preserves cache reuse for heavy
+toolchain/dependency layers while preventing a stale cached apt layer from
+hiding security fixes that were published after the pinned base digest. Local
+builds keep the deterministic `local` default.
