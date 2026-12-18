@@ -110,11 +110,11 @@ def test_tools_image_busts_stale_apt_security_cache() -> None:
             if re.search(r"file:\s*docker/\S*tools\.Dockerfile", block)
         ]
         assert tools_blocks, name
-        assert any(
-            "SECURITY_UPDATE_CACHE_BUSTER=${{ github.run_id }}-${{ github.run_attempt }}"
-            in block
-            for block in tools_blocks
-        ), name
+        cache_buster = (
+            "SECURITY_UPDATE_CACHE_BUSTER="
+            "${{ github.run_id }}-${{ github.run_attempt }}"
+        )
+        assert any(cache_buster in block for block in tools_blocks), name
         for block in tools_blocks:
             match = re.search(r"file:\s*(docker/\S*tools\.Dockerfile)", block)
             assert match is not None, name

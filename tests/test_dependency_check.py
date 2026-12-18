@@ -66,7 +66,9 @@ def test_workflow_files_have_expected_suffixes(dep_check: Any) -> None:
 
 
 def test_docker_arg_pins_parsed(dep_check: Any) -> None:
-    assert dep_check.docker_arg_pins(REPO_ROOT) == {}
+    assert dep_check.docker_arg_pins(REPO_ROOT) == {
+        "SECURITY_UPDATE_CACHE_BUSTER": "local"
+    }
 
 
 def test_docker_base_image_parsed(dep_check: Any) -> None:
