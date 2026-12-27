@@ -69,3 +69,7 @@ RUN printf 'UMASK 027\n' >> /etc/login.defs
 
 # Callers bind-mount the song directory here and run the tools via sh -c.
 WORKDIR /work
+
+# CIS Docker DS-0026: the image is a batch CLI, not a long-running service —
+# mark the absence of a probe explicitly instead of leaving it undefined.
+HEALTHCHECK NONE
